@@ -6543,3 +6543,950 @@ print("Cosmetics: Added")
 print("Animated ClickGUI: Added")
 print("Project generation completed!")
 print("========================================")
+
+
+# ==================================================
+# NOVA VISUALS 0.4.0
+# ECLIPSE UPDATE
+# Requires NOVA Universe 0.3.0 generator
+# ==================================================
+
+from pathlib import Path
+import json
+
+root = Path("NOVA-Visuals")
+
+java = root / "src/main/java/dev/nova"
+
+print("[NOVA] Installing Eclipse Update")
+
+if not (java / "NovaConfig.java").exists():
+    raise RuntimeError(
+        "NOVA Universe 0.3.0 must be installed first"
+    )
+
+
+def nova_patch(file, start, end, replacement):
+
+    path = java / file
+
+    code = path.read_text(encoding="utf-8")
+
+    a = code.index(start)
+
+    b = code.index(end, a + len(start))
+
+    code = code[:a] + replacement + "\n" + code[b:]
+
+    path.write_text(code, encoding="utf-8")
+
+
+# ==================================================
+# CUSTOM RENDER UTILITIES
+# ==================================================
+
+(java / "NovaRender.java").write_text(r"""
+package dev.nova;
+
+import net.minecraft.client.gui.GuiGraphics;
+
+public final class NovaRender {
+
+    public static void rounded(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int radius,
+        int color
+    ) {
+
+        if (w <= 0 || h <= 0) return;
+
+        int r = Math.min(
+            radius,
+            Math.min(w / 2, h / 2)
+        );
+
+        if (r <= 0) {
+
+            g.fill(x, y, x+w, y+h, color);
+            return;
+        }
+
+        g.fill(
+            x, y+r,
+            x+w, y+h-r,
+            color
+        );
+
+        for (int i = 0; i < r; i++) {
+
+            double dy = r-i-0.5;
+
+            int inset = (int) Math.round(
+                r-Math.sqrt(
+                    Math.max(0,r*r-dy*dy)
+                )
+            );
+
+            g.fill(
+                x+inset,y+i,
+                x+w-inset,y+i+1,
+                color
+            );
+
+            g.fill(
+                x+inset,y+h-i-1,
+                x+w-inset,y+h-i,
+                color
+            );
+        }
+    }
+
+    public static void panel(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h
+    ) {
+
+        for (int i = 3; i >= 1; i--) {
+
+            rounded(
+                g,
+                x-i,y-i,
+                w+i*2,h+i*2,
+                7+i,
+                0x18000000
+            );
+        }
+
+        rounded(
+            g,x,y,w,h,
+            7,0xE5101017
+        );
+
+        rounded(
+            g,x+1,y+1,w-2,h-2,
+            6,0xA516161E
+        );
+    }
+
+    public static void logo(
+        GuiGraphics g,
+        int x,
+        int y,
+        int color
+    ) {
+
+        for (int i = -5; i <= 5; i++) {
+
+            int len = Math.max(
+                1,
+                (int)Math.round(
+                    5*Math.pow(
+                        1-Math.abs(i)/5.0,
+                        2
+                    )
+                )
+            );
+
+            g.fill(
+                x-len,y+i,
+                x+len+1,y+i+1,
+                color
+            );
+        }
+    }
+
+    public static void glow(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int color
+    ) {
+
+        for (int i = 4; i > 0; i--) {
+
+            int alpha = 6+(4-i)*4;
+
+            rounded(
+                g,
+                x-i,y-i,
+                w+i*2,h+i*2,
+                5+i,
+                (alpha<<24)
+                    | (color&0xFFFFFF)
+            );
+        }
+    }
+}
+""".strip()+"\n",encoding="utf-8")
+
+
+# ==================================================
+# CENTER WATERMARK
+# ==================================================
+
+nova_patch(
+    "NovaHud.java",
+    "if (enabled[29]) {",
+    "if (enabled[30]) {",
+    r"""
+if (enabled[29]) {
+
+            int ping = -1;
+
+            var connection = mc.getConnection();
+
+            if (connection != null) {
+
+                var info =
+                    connection.getPlayerInfo(
+                        p.getUUID()
+                    );
+
+                if (info != null) {
+                    ping = info.getLatency();
+                }
+            }
+
+            String pingText =
+                ping >= 0 ? ping + " ms" : "-- ms";
+
+            String fpsText =
+                mc.getFps() + " FPS";
+
+            int color = fx(29,0);
+
+            int boxWidth =
+                mc.font.width("NOVA")
+                + mc.font.width(pingText)
+                + mc.font.width(fpsText)
+                + 59;
+
+            int x = w/2-boxWidth/2;
+
+            int y = 3+strength[29];
+
+            NovaRender.panel(
+                g,x,y,boxWidth,19
+            );
+
+            NovaRender.glow(
+                g,x+6,y+5,
+                9,9,color
+            );
+
+            NovaRender.logo(
+                g,x+11,y+9,color
+            );
+
+            g.drawString(
+                mc.font,
+                "NOVA",
+                x+21,y+6,
+                0xFFFFFFFF
+            );
+
+            int pos =
+                x+28+mc.font.width("NOVA");
+
+            g.fill(
+                pos,y+5,
+                pos+1,y+14,
+                0xFF393942
+            );
+
+            g.drawString(
+                mc.font,
+                pingText,
+                pos+7,y+6,
+                0xFFD8D8E0
+            );
+
+            pos+=14+mc.font.width(pingText);
+
+            g.fill(
+                pos,y+5,
+                pos+1,y+14,
+                0xFF393942
+            );
+
+            g.drawString(
+                mc.font,
+                fpsText,
+                pos+7,y+6,
+                color
+            );
+        }
+
+        """
+)
+
+
+# ==================================================
+# POTION HUD
+# ==================================================
+
+nova_patch(
+    "NovaHud.java",
+    "if (enabled[34]) {",
+    "if (enabled[35]) {",
+    r"""
+if (
+            enabled[34]
+            && !p.getActiveEffects().isEmpty()
+        ) {
+
+            int panelWidth=125;
+
+            int rows=p.getActiveEffects().size();
+
+            int panelHeight=25+rows*14;
+
+            int x=w-panelWidth-7;
+
+            int y=25+strength[34]*3;
+
+            NovaRender.panel(
+                g,x,y,
+                panelWidth,panelHeight
+            );
+
+            NovaRender.logo(
+                g,x+10,y+10,
+                fx(34,0)
+            );
+
+            g.drawString(
+                mc.font,
+                "Potions",
+                x+20,y+6,
+                0xFFFFFFFF
+            );
+
+            g.fill(
+                x+7,y+19,
+                x+panelWidth-7,y+20,
+                0xFF30303A
+            );
+
+            int row=0;
+
+            for (
+                var effect : p.getActiveEffects()
+            ) {
+
+                String name=
+                    effect.getEffect()
+                        .value()
+                        .getDisplayName()
+                        .getString();
+
+                int level =
+                    effect.getAmplifier()+1;
+
+                if (level>1) {
+
+                    name+=" "+switch(level) {
+
+                        case 2 -> "II";
+                        case 3 -> "III";
+                        case 4 -> "IV";
+                        case 5 -> "V";
+                        default ->
+                            Integer.toString(level);
+                    };
+                }
+
+                while (
+                    mc.font.width(name)>76
+                    && name.length()>1
+                ) {
+
+                    name=name.substring(
+                        0,name.length()-1
+                    );
+                }
+
+                int seconds=
+                    effect.getDuration()/20;
+
+                String duration=
+                    effect.getDuration()<0
+                    ? "INF"
+                    : String.format(
+                        "%d:%02d",
+                        seconds/60,
+                        seconds%60
+                    );
+
+                int ry=y+25+row*14;
+
+                NovaRender.rounded(
+                    g,x+7,ry+2,
+                    4,4,2,
+                    fx(34,row*45)
+                );
+
+                g.drawString(
+                    mc.font,
+                    name,
+                    x+15,ry,
+                    0xFFE5E5ED
+                );
+
+                g.drawString(
+                    mc.font,
+                    duration,
+                    x+panelWidth
+                        -mc.font.width(duration)-7,
+                    ry,
+                    seconds<10
+                        && effect.getDuration()>=0
+                        ? 0xFFFF7777
+                        : 0xFFB9B9C8
+                );
+
+                row++;
+            }
+        }
+
+        """
+)
+
+
+# ==================================================
+# ANIMATED TARGET HUD
+# ==================================================
+
+hud_path = java / "NovaHud.java"
+
+hud = hud_path.read_text(encoding="utf-8")
+
+hud = hud.replace(
+    "public final class NovaHud {",
+    """public final class NovaHud {
+
+    private static float animatedHealth = 0f;
+
+    private static int lastTargetId = -1;
+
+    private static long lastHealthFrame =
+        System.nanoTime();
+    """,
+    1
+)
+
+hud_path.write_text(hud,encoding="utf-8")
+
+nova_patch(
+    "NovaHud.java",
+    "var target = NovaClient.target;",
+    "private static void key(",
+    r"""
+var target = NovaClient.target;
+
+        if (
+            enabled[1]
+            && target != null
+            && target.level()==mc.level
+            && !target.isRemoved()
+            && System.currentTimeMillis()
+                -NovaClient.targetTime
+                    < strength[1]*1000L
+        ) {
+
+            int x=Math.max(
+                5,
+                Math.min(w/2+25,w-144)
+            );
+
+            int y=Math.max(
+                5,
+                Math.min(h/2+20,h-52)
+            );
+
+            int accent=fx(1,0);
+
+            float hp=target.getHealth();
+
+            float maximum=Math.max(
+                1f,
+                target.getMaxHealth()
+            );
+
+            float progress=Math.clamp(
+                hp/maximum,
+                0f,1f
+            );
+
+            long now=System.nanoTime();
+
+            float dt=Math.clamp(
+                (now-lastHealthFrame)
+                    /1000000000f,
+                0f,0.1f
+            );
+
+            lastHealthFrame=now;
+
+            if (lastTargetId!=target.getId()) {
+
+                animatedHealth=progress;
+
+                lastTargetId=target.getId();
+            }
+
+            animatedHealth+=(
+                progress-animatedHealth
+            )*(1f-(float)Math.exp(-12f*dt));
+
+            NovaRender.panel(
+                g,x,y,139,44
+            );
+
+            NovaRender.rounded(
+                g,x+6,y+6,
+                30,30,6,
+                0xFF282833
+            );
+
+            NovaRender.glow(
+                g,x+15,y+15,
+                12,12,accent
+            );
+
+            NovaRender.logo(
+                g,x+21,y+21,accent
+            );
+
+            String name=
+                target.getName().getString();
+
+            while (
+                mc.font.width(name)>88
+                && name.length()>1
+            ) {
+
+                name=name.substring(
+                    0,name.length()-1
+                );
+            }
+
+            g.drawString(
+                mc.font,
+                name,
+                x+42,y+7,
+                0xFFFFFFFF
+            );
+
+            g.drawString(
+                mc.font,
+                String.format(
+                    "%.1f HP",hp
+                ),
+                x+42,y+19,
+                0xFFBDBDCA
+            );
+
+            int barWidth=(int)(
+                animatedHealth*91
+            );
+
+            NovaRender.rounded(
+                g,x+42,y+32,
+                91,5,2,
+                0xFF32323D
+            );
+
+            if (barWidth>0) {
+
+                NovaRender.rounded(
+                    g,x+42,y+32,
+                    barWidth,5,2,
+                    accent
+                );
+            }
+        }
+    }
+
+    """
+)
+
+
+# ==================================================
+# UPGRADED CLICK GUI
+# ==================================================
+
+screen_path = java / "NovaScreen.java"
+
+screen = screen_path.read_text(
+    encoding="utf-8"
+)
+
+screen = screen.replace(
+    '"UNIVERSE"',
+    '"ECLIPSE"'
+)
+
+screen = screen.replace(
+    '"v0.3.0"',
+    '"v0.4.0"'
+)
+
+screen = screen.replace(
+    'case 29 -> "Position X";',
+    'case 29 -> "Position Y";'
+)
+
+screen_path.write_text(
+    screen,
+    encoding="utf-8"
+)
+
+
+# Rounded rendering
+
+nova_patch(
+    "NovaScreen.java",
+    "private void box(",
+    "private void text(",
+    r"""
+private void box(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int c
+    ) {
+
+        NovaRender.rounded(
+            g,x,y,w,h,5,c
+        );
+    }
+
+    """
+)
+
+
+# New toggle style
+
+nova_patch(
+    "NovaScreen.java",
+    "private void toggle(",
+    "private void slider(",
+    r"""
+private void toggle(
+        GuiGraphics g,
+        int x,
+        int y,
+        float progress
+    ) {
+
+        int accent=ui(0);
+
+        if (progress>0.6f) {
+
+            NovaRender.glow(
+                g,x,y,24,12,
+                accent
+            );
+        }
+
+        NovaRender.rounded(
+            g,x,y,
+            24,12,6,
+            0xFF363640
+        );
+
+        NovaRender.rounded(
+            g,x,y,
+            24,12,6,
+            alpha(
+                accent,
+                (int)(255*progress)
+            )
+        );
+
+        NovaRender.rounded(
+            g,
+            x+2+(int)(12*progress),
+            y+2,
+            8,8,4,
+            progress>0.5f
+                ? contrast(accent)
+                : 0xFFE5E5ED
+        );
+    }
+
+    """
+)
+
+
+# Two-column module layout
+
+nova_patch(
+    "NovaScreen.java",
+    "int[] list=MODULES[category];",
+    "private void drawFeature(",
+    r"""
+int[] list=MODULES[category];
+
+        for (int i=0;i<list.length;i++) {
+
+            int id=list[i];
+
+            int col=i%2;
+
+            int row=i/2;
+
+            int rx=x+99+col*105;
+
+            int ry=y+57+row*28;
+
+            boolean over=hit(
+                mx,my,
+                rx,ry,
+                101,24
+            );
+
+            float target=enabled[id]?1f:0f;
+
+            animations[id]+=(
+                target-animations[id]
+            )*dt;
+
+            hover[id]+=(
+                (over?1f:0f)-hover[id]
+            )*dt;
+
+            box(
+                g,rx,ry,
+                101,24,
+                0xFF1A1A21
+            );
+
+            box(
+                g,rx,ry,
+                101,24,
+                alpha(
+                    accent,
+                    (int)(24*hover[id])
+                )
+            );
+
+            String title=NAMES[id];
+
+            while (
+                font.width(title)>90
+                && title.length()>1
+            ) {
+
+                title=title.substring(
+                    0,title.length()-1
+                );
+            }
+
+            text(
+                g,
+                title,
+                rx+5,ry+3,
+                enabled[id]
+                    ? WHITE
+                    : GRAY
+            );
+
+            int c=fx(id,0);
+
+            NovaRender.rounded(
+                g,rx+6,ry+15,
+                5,5,2,c
+            );
+
+            int toggleX=rx+78;
+
+            int toggleY=ry+13;
+
+            NovaRender.rounded(
+                g,toggleX,toggleY,
+                18,8,4,
+                0xFF383840
+            );
+
+            NovaRender.rounded(
+                g,toggleX,toggleY,
+                18,8,4,
+                alpha(
+                    accent,
+                    (int)(255*animations[id])
+                )
+            );
+
+            NovaRender.rounded(
+                g,
+                toggleX+1
+                    +(int)(10*animations[id]),
+                toggleY+1,
+                6,6,3,
+                animations[id]>0.5f
+                    ? contrast(accent)
+                    : 0xFFFFFFFF
+            );
+        }
+
+        text(
+            g,"RMB: Configure",
+            x+103,y+207,
+            GRAY
+        );
+
+        text(
+            g,"ECLIPSE",
+            x+258,y+207,
+            accent
+        );
+    }
+
+    """
+)
+
+
+# Update mouse interaction for new layout
+
+screen = screen_path.read_text(
+    encoding="utf-8"
+)
+
+mouse_start = screen.index(
+    "public boolean mouseClicked("
+)
+
+list_start = screen.index(
+    "int[] list=MODULES[category];",
+    mouse_start
+)
+
+list_end = screen.index(
+    "private void clickFeature(",
+    list_start
+)
+
+screen = screen[:list_start] + r"""
+int[] list=MODULES[category];
+
+        for (int i=0;i<list.length;i++) {
+
+            int id=list[i];
+
+            int col=i%2;
+
+            int row=i/2;
+
+            int rx=x+99+col*105;
+
+            int ry=y+57+row*28;
+
+            if (
+                hit(
+                    mx,my,
+                    rx,ry,
+                    101,24
+                )
+            ) {
+
+                if (button==1) {
+
+                    selected=id;
+
+                } else {
+
+                    enabled[id]=!enabled[id];
+
+                    save();
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    """ + screen[list_end:]
+
+screen_path.write_text(
+    screen,
+    encoding="utf-8"
+)
+
+
+# ==================================================
+# DEFAULT THEME
+# ==================================================
+
+config_path = java / "NovaConfig.java"
+
+config = config_path.read_text(
+    encoding="utf-8"
+)
+
+config = config.replace(
+    """rgbSpeed = 4;
+        opacity = 95;
+        particleBudget = 90;""",
+    """colors[0] = 0xFFFFFF;
+        colors[1] = 0xBB99FF;
+        colors[2] = 0xA287FF;
+        colors[3] = 0xFFFFFF;
+
+        rgbSpeed = 4;
+        opacity = 95;
+        particleBudget = 90;"""
+)
+
+config_path.write_text(
+    config,
+    encoding="utf-8"
+)
+
+
+# ==================================================
+# VERSION
+# ==================================================
+
+metadata_file = (
+    root
+    / "src/main/resources/fabric.mod.json"
+)
+
+metadata = json.loads(
+    metadata_file.read_text(encoding="utf-8")
+)
+
+metadata["version"] = "0.4.0"
+
+metadata["description"] = (
+    "NOVA Eclipse - Custom Visuals and HUD"
+)
+
+metadata_file.write_text(
+    json.dumps(metadata, indent=4),
+    encoding="utf-8"
+)
+
+print("===================================")
+print("NOVA VISUALS 0.4.0 ECLIPSE")
+print("Two-column GUI generated")
+print("Animated Target HUD generated")
+print("New Potion HUD generated")
+print("Centered Watermark generated")
+print("Rounded renderer generated")
+print("===================================")
