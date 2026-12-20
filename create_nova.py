@@ -3192,3 +3192,1553 @@ print("Minecraft 1.21.11 Fabric")
 print("Project generation complete")
 print("Ready for Gradle compilation")
 print("============================================")
+
+
+# ============================================================
+# NOVA VISUALS 0.7.0 LUMINA
+# Custom world geometry renderer
+# Requires NOVA 0.6.0 REBIRTH
+# ============================================================
+
+from pathlib import Path
+import json
+import struct
+import zlib
+
+print("[NOVA] Installing LUMINA rendering engine...")
+
+lumina_root = Path("NOVA-Visuals")
+lumina_java = lumina_root / "src/main/java/dev/nova"
+
+
+def lumina_read(name):
+    return (lumina_java / name).read_text(encoding="utf-8")
+
+
+def lumina_save(name, source):
+    (lumina_java / name).write_text(
+        source.strip() + "\n",
+        encoding="utf-8"
+    )
+
+
+def lumina_replace(source, old, new, label):
+    if old not in source:
+        raise RuntimeError(
+            "[LUMINA] Missing source marker: " + label
+        )
+
+    return source.replace(old, new, 1)
+
+
+def lumina_section(source, start, end, replacement):
+    a = source.index(start)
+    b = source.index(end, a)
+
+    return source[:a] + replacement + source[b:]
+
+
+# ============================================================
+# GENERATED WHITE TEXTURE
+# ============================================================
+
+def lumina_chunk(name, data):
+    return (
+        struct.pack(">I", len(data))
+        + name
+        + data
+        + struct.pack(
+            ">I",
+            zlib.crc32(name + data) & 0xffffffff
+        )
+    )
+
+
+def lumina_white_texture():
+    size = 16
+
+    raw = bytearray()
+
+    for y in range(size):
+        raw.append(0)
+
+        for x in range(size):
+            raw.extend((255, 255, 255, 255))
+
+    header = struct.pack(
+        ">IIBBBBB",
+        size, size,
+        8, 6, 0, 0, 0
+    )
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + lumina_chunk(b"IHDR", header)
+        + lumina_chunk(
+            b"IDAT",
+            zlib.compress(bytes(raw), 9)
+        )
+        + lumina_chunk(b"IEND", b"")
+    )
+
+    path = (
+        lumina_root
+        / "src/main/resources/assets/novavisuals"
+        / "textures/effect/white.png"
+    )
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+
+
+lumina_white_texture()
+
+# ============================================================
+# UPDATE MOD VERSION
+# ============================================================
+
+lumina_metadata_path = (
+    lumina_root
+    / "src/main/resources/fabric.mod.json"
+)
+
+lumina_metadata = json.loads(
+    lumina_metadata_path.read_text(encoding="utf-8")
+)
+
+lumina_metadata["version"] = "0.7.0"
+lumina_metadata["description"] = (
+    "LUMINA - Custom world visual effects"
+)
+
+lumina_metadata_path.write_text(
+    json.dumps(
+        lumina_metadata,
+        ensure_ascii=False,
+        indent=4
+    ),
+    encoding="utf-8"
+)
+
+# ============================================================
+# UPDATE CONFIG
+# ============================================================
+
+config = lumina_read("NovaConfig.java")
+
+config = config.replace(
+    'VERSION = "0.6.0"',
+    'VERSION = "0.7.0"'
+)
+
+config = config.replace(
+    '"Круги прыжка"',
+    '"Круги прыжка"'
+)
+
+config = config.replace(
+    '"След движения"',
+    '"Световой след"'
+)
+
+config = config.replace(
+    '"Приземление"',
+    '"Волна посадки"'
+)
+
+config = config.replace(
+    '"Нимб"',
+    '"Нимб"'
+)
+
+config = config.replace(
+    '"Крылья"',
+    '"3D Крылья"'
+)
+
+lumina_save("NovaConfig.java", config)
+
+# ============================================================
+# REMOVE OLD DUST-BASED EFFECTS
+# ============================================================
+
+effects = lumina_read("NovaEffects.java")
+
+effects = lumina_section(
+    effects,
+    "public static void wave(",
+    "public static void ring(",
+    r'''
+public static void wave(
+    int id,
+    double x,
+    double y,
+    double z
+) {
+    NovaWorldRenderer.addWave(id,x,y,z);
+}
+
+'''
+)
+
+effects = lumina_section(
+    effects,
+    "var iterator=waves.iterator();",
+    "if (!positionReady)",
+    r'''
+// LUMINA: jump waves are now rendered
+// as continuous world geometry.
+
+'''
+)
+
+effects = lumina_section(
+    effects,
+    "// Movement trail",
+    "// Sprint particles",
+    r'''
+// LUMINA: continuous ribbon renderer
+NovaWorldRenderer.recordPosition(x,y,z);
+
+'''
+)
+
+effects = lumina_section(
+    effects,
+    "// Halo",
+    "// Crown",
+    r'''
+// LUMINA: halo and wings are rendered
+// by NovaWorldRenderer instead of dust.
+
+'''
+)
+
+effects = lumina_replace(
+    effects,
+    "waves.clear();",
+    "waves.clear();\n        NovaWorldRenderer.clear();",
+    "world renderer cleanup"
+)
+
+lumina_save("NovaEffects.java", effects)
+
+# ============================================================
+# REGISTER NEW RENDERER
+# ============================================================
+
+client = lumina_read("NovaClient.java")
+
+client = lumina_replace(
+    client,
+    "NovaConfig.load();",
+    r'''NovaConfig.load();
+
+        NovaWorldRenderer.initialize();''',
+    "client initialization"
+)
+
+client = client.replace(
+    "REBIRTH 0.6.0",
+    "LUMINA 0.7.0"
+)
+
+lumina_save("NovaClient.java", client)
+
+# ============================================================
+# NEW WORLD RENDERER
+# ============================================================
+
+lumina_save("NovaWorldRenderer.java", r'''
+package dev.nova;
+
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+
+import org.joml.Matrix4f;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+
+import static dev.nova.NovaConfig.*;
+
+public final class NovaWorldRenderer {
+
+    private static final double TAU = Math.PI * 2.0;
+
+    private static final int SEGMENTS = 96;
+
+    private static final int FULL_BRIGHT = 15728880;
+
+    private static final Identifier WHITE =
+        Identifier.fromNamespaceAndPath(
+            "novavisuals",
+            "textures/effect/white.png"
+        );
+
+    private static final double[] COS =
+        new double[SEGMENTS + 1];
+
+    private static final double[] SIN =
+        new double[SEGMENTS + 1];
+
+    private static final ArrayList<Wave> WAVES =
+        new ArrayList<>();
+
+    private static final ArrayDeque<TrailPoint> TRAIL =
+        new ArrayDeque<>();
+
+    private static boolean initialized;
+
+    private static final class Wave {
+
+        final int id;
+
+        final double x;
+        final double y;
+        final double z;
+
+        final long started;
+
+        Wave(
+            int id,
+            double x,
+            double y,
+            double z
+        ) {
+            this.id = id;
+
+            this.x = x;
+            this.y = y;
+            this.z = z;
+
+            this.started =
+                System.nanoTime();
+        }
+    }
+
+    private record TrailPoint(
+        double x,
+        double y,
+        double z,
+        long time
+    ) {}
+
+    static {
+        for (int i=0;i<=SEGMENTS;i++) {
+            double a = TAU*i/SEGMENTS;
+
+            COS[i] = Math.cos(a);
+            SIN[i] = Math.sin(a);
+        }
+    }
+
+    public static void clear() {
+        WAVES.clear();
+        TRAIL.clear();
+    }
+
+    public static void addWave(
+        int id,
+        double x,
+        double y,
+        double z
+    ) {
+        if (!enabled[id]) return;
+
+        while (WAVES.size()>=8) {
+            WAVES.remove(0);
+        }
+
+        WAVES.add(
+            new Wave(id,x,y,z)
+        );
+    }
+
+    public static void recordPosition(
+        double x,
+        double y,
+        double z
+    ) {
+        if (!enabled[6]) {
+            TRAIL.clear();
+            return;
+        }
+
+        long now = System.nanoTime();
+
+        while (!TRAIL.isEmpty() &&
+            now-TRAIL.getFirst().time()>1200000000L) {
+
+            TRAIL.removeFirst();
+        }
+
+        if (!TRAIL.isEmpty()) {
+            TrailPoint last = TRAIL.getLast();
+
+            double dx = x-last.x();
+            double dy = y-last.y();
+            double dz = z-last.z();
+
+            double distance =
+                dx*dx+dy*dy+dz*dz;
+
+            if (distance>16) {
+                TRAIL.clear();
+            } else if (distance<0.0016) {
+                return;
+            }
+        }
+
+        TRAIL.addLast(
+            new TrailPoint(x,y,z,now)
+        );
+
+        while (TRAIL.size()>32) {
+            TRAIL.removeFirst();
+        }
+    }
+
+    public static void initialize() {
+        if (initialized) return;
+
+        initialized=true;
+
+        WorldRenderEvents.AFTER_ENTITIES.register(
+            context -> {
+                Minecraft mc =
+                    Minecraft.getInstance();
+
+                if (mc.player==null ||
+                    mc.level==null) return;
+
+                PoseStack poses =
+                    context.matrices();
+
+                var consumers =
+                    context.consumers();
+
+                if (poses==null ||
+                    consumers==null) return;
+
+                Vec3 camera =
+                    mc.gameRenderer
+                        .getMainCamera()
+                        .position();
+
+                poses.pushPose();
+
+                try {
+                    poses.translate(
+                        -camera.x,
+                        -camera.y,
+                        -camera.z
+                    );
+
+                    VertexConsumer buffer =
+                        consumers.getBuffer(
+                            RenderTypes.entityTranslucent(
+                                WHITE
+                            )
+                        );
+
+                    Matrix4f matrix =
+                        poses.last().pose();
+
+                    long now = System.nanoTime();
+
+                    drawWaves(
+                        matrix,
+                        buffer,
+                        now
+                    );
+
+                    if (enabled[6]) {
+                        drawTrail(
+                            matrix,
+                            buffer,
+                            now
+                        );
+                    }
+
+                    if (!mc.options
+                        .getCameraType()
+                        .isFirstPerson()) {
+
+                        double x =
+                            mc.player.getX();
+
+                        double y =
+                            mc.player.getY();
+
+                        double z =
+                            mc.player.getZ();
+
+                        double yaw =
+                            Math.toRadians(
+                                mc.player.getYRot()
+                            );
+
+                        double time =
+                            now/1000000000.0;
+
+                        if (enabled[23]) {
+                            drawHalo(
+                                matrix,
+                                buffer,
+                                x,y,z,
+                                time
+                            );
+                        }
+
+                        if (enabled[24]) {
+                            drawWings(
+                                matrix,
+                                buffer,
+                                x,y,z,
+                                yaw,
+                                time
+                            );
+                        }
+                    }
+                } finally {
+                    poses.popPose();
+                }
+            }
+        );
+
+        System.out.println(
+            "[NOVA] LUMINA renderer registered"
+        );
+    }
+
+    // ========================================================
+    // VERTEX ENGINE
+    // ========================================================
+
+    private static void vertex(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        double x,
+        double y,
+        double z,
+        int color,
+        int opacity,
+        float u,
+        float v
+    ) {
+        int r = (color>>16)&255;
+        int g = (color>>8)&255;
+        int b = color&255;
+
+        int a = Math.max(
+            0,
+            Math.min(255,opacity)
+        );
+
+        buffer.addVertex(
+            matrix,
+            (float)x,
+            (float)y,
+            (float)z
+        )
+        .setColor(r,g,b,a)
+        .setUv(u,v)
+        .setOverlay(
+            OverlayTexture.NO_OVERLAY
+        )
+        .setLight(FULL_BRIGHT)
+        .setNormal(0.0f,1.0f,0.0f);
+    }
+
+    private static void quad(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        Vec3 a,
+        Vec3 b,
+        Vec3 c,
+        Vec3 d,
+        int colorA,
+        int colorB,
+        int alphaA,
+        int alphaB
+    ) {
+        vertex(
+            matrix,buffer,
+            a.x,a.y,a.z,
+            colorA,alphaA,
+            0,0
+        );
+
+        vertex(
+            matrix,buffer,
+            b.x,b.y,b.z,
+            colorA,alphaA,
+            1,0
+        );
+
+        vertex(
+            matrix,buffer,
+            c.x,c.y,c.z,
+            colorB,alphaB,
+            1,1
+        );
+
+        vertex(
+            matrix,buffer,
+            d.x,d.y,d.z,
+            colorB,alphaB,
+            0,1
+        );
+    }
+
+    // ========================================================
+    // CIRCULAR GRADIENT GEOMETRY
+    // ========================================================
+
+    private static void band(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        int id,
+        double x,
+        double y,
+        double z,
+        double inner,
+        double outer,
+        double innerHeight,
+        double outerHeight,
+        int innerAlpha,
+        int outerAlpha
+    ) {
+        if (outer<=0 || outer<=inner) {
+            return;
+        }
+
+        inner = Math.max(0.001,inner);
+
+        for (int i=0;i<SEGMENTS;i++) {
+            int next = i+1;
+
+            int colorA =
+                fx(id,i*360/SEGMENTS);
+
+            int colorB =
+                fx(id,next*360/SEGMENTS);
+
+            double ix0 =
+                x+COS[i]*inner;
+
+            double iz0 =
+                z+SIN[i]*inner;
+
+            double ix1 =
+                x+COS[next]*inner;
+
+            double iz1 =
+                z+SIN[next]*inner;
+
+            double ox0 =
+                x+COS[i]*outer;
+
+            double oz0 =
+                z+SIN[i]*outer;
+
+            double ox1 =
+                x+COS[next]*outer;
+
+            double oz1 =
+                z+SIN[next]*outer;
+
+            vertex(
+                matrix,buffer,
+                ix0,y+innerHeight,iz0,
+                colorA,innerAlpha,
+                0,0
+            );
+
+            vertex(
+                matrix,buffer,
+                ix1,y+innerHeight,iz1,
+                colorB,innerAlpha,
+                1,0
+            );
+
+            vertex(
+                matrix,buffer,
+                ox1,y+outerHeight,oz1,
+                colorB,outerAlpha,
+                1,1
+            );
+
+            vertex(
+                matrix,buffer,
+                ox0,y+outerHeight,oz0,
+                colorA,outerAlpha,
+                0,1
+            );
+        }
+    }
+
+    // ========================================================
+    // GLASS WAVE
+    // ========================================================
+
+    private static void glassRing(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        int id,
+        double x,
+        double y,
+        double z,
+        double radius,
+        double power
+    ) {
+        double thickness =
+            Math.min(
+                radius*0.6,
+                0.12+strength[id]*0.022
+            );
+
+        int glow =
+            (int)(power*100);
+
+        int core =
+            (int)(power*175);
+
+        int soft =
+            (int)(power*48);
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius-thickness,
+            radius-thickness*0.45,
+            0.0,0.025,
+            0,soft
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius-thickness*0.45,
+            radius-thickness*0.14,
+            0.025,0.045,
+            soft,glow
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius-thickness*0.14,
+            radius,
+            0.045,0.055,
+            glow,core
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius,
+            radius+thickness*0.25,
+            0.055,0.025,
+            core,soft
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius+thickness*0.25,
+            radius+thickness*0.6,
+            0.025,0.0,
+            soft,0
+        );
+    }
+
+    // ========================================================
+    // NEON RING
+    // ========================================================
+
+    private static void neonRing(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        int id,
+        double x,
+        double y,
+        double z,
+        double radius,
+        double power
+    ) {
+        int center =
+            (int)(245*power);
+
+        int glow =
+            (int)(85*power);
+
+        double width =
+            0.025+strength[id]*0.003;
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius-width*5,
+            radius-width,
+            0,0.008,
+            0,glow
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius-width,
+            radius,
+            0.008,0.015,
+            glow,center
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius,
+            radius+width,
+            0.015,0.008,
+            center,glow
+        );
+
+        band(
+            matrix,buffer,id,
+            x,y,z,
+            radius+width,
+            radius+width*5,
+            0.008,0,
+            glow,0
+        );
+    }
+
+    // ========================================================
+    // JUMP CIRCLES AND LANDING
+    // ========================================================
+
+    private static void drawWaves(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        long now
+    ) {
+        var iterator =
+            WAVES.iterator();
+
+        while (iterator.hasNext()) {
+            Wave wave =
+                iterator.next();
+
+            int id = wave.id;
+
+            if (!enabled[id]) {
+                iterator.remove();
+                continue;
+            }
+
+            double duration =
+                id==7 ? 0.85 : 1.15;
+
+            double age =
+                (now-wave.started)
+                /1000000000.0;
+
+            double progress =
+                age/duration;
+
+            if (progress>=1.0) {
+                iterator.remove();
+                continue;
+            }
+
+            progress =
+                Math.max(0,progress);
+
+            double eased =
+                1-Math.pow(
+                    1-progress,
+                    2.35
+                );
+
+            double radius =
+                0.12+eased*(
+                    0.85+strength[id]*0.21
+                );
+
+            double fade =
+                Math.pow(
+                    1-progress,
+                    0.85
+                );
+
+            double appear =
+                Math.min(1,progress*12);
+
+            double power =
+                fade*appear;
+
+            double y =
+                wave.y+0.035;
+
+            if (id==7) {
+                radius*=0.8;
+                power*=0.85;
+            }
+
+            if (mode[id]==0) {
+                glassRing(
+                    matrix,buffer,id,
+                    wave.x,y,wave.z,
+                    radius,power
+                );
+            }
+
+            if (mode[id]==1) {
+                neonRing(
+                    matrix,buffer,id,
+                    wave.x,y,wave.z,
+                    radius,power
+                );
+            }
+
+            if (mode[id]==2) {
+                glassRing(
+                    matrix,buffer,id,
+                    wave.x,y,wave.z,
+                    radius,power
+                );
+
+                glassRing(
+                    matrix,buffer,id,
+                    wave.x,y+0.005,wave.z,
+                    radius*0.56,
+                    power*0.85
+                );
+            }
+        }
+    }
+
+    // ========================================================
+    // CONTINUOUS TRAIL
+    // ========================================================
+
+    private static void drawTrail(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        long now
+    ) {
+        if (TRAIL.size()<2) return;
+
+        double lifetime =
+            0.35+strength[6]*0.075;
+
+        TrailPoint previous=null;
+
+        int index=0;
+
+        for (TrailPoint point:TRAIL) {
+            if (previous==null) {
+                previous=point;
+                continue;
+            }
+
+            double ageA =
+                (now-previous.time())
+                /1000000000.0;
+
+            double ageB =
+                (now-point.time())
+                /1000000000.0;
+
+            double fadeA =
+                Math.max(
+                    0,1-ageA/lifetime
+                );
+
+            double fadeB =
+                Math.max(
+                    0,1-ageB/lifetime
+                );
+
+            if (fadeA<=0 && fadeB<=0) {
+                previous=point;
+                continue;
+            }
+
+            double dx =
+                point.x()-previous.x();
+
+            double dz =
+                point.z()-previous.z();
+
+            double length =
+                Math.sqrt(dx*dx+dz*dz);
+
+            if (length<0.0001 ||
+                length>2.5) {
+
+                previous=point;
+                continue;
+            }
+
+            double width =
+                0.055+strength[6]*0.016;
+
+            if (mode[6]==1) {
+                width*=0.55;
+            }
+
+            if (mode[6]==2) {
+                width*=1.6;
+            }
+
+            double nx =
+                -dz/length;
+
+            double nz =
+                dx/length;
+
+            double wa =
+                width*fadeA;
+
+            double wb =
+                width*fadeB;
+
+            double ya =
+                previous.y()+0.075;
+
+            double yb =
+                point.y()+0.075;
+
+            int colorA =
+                fx(6,index*11);
+
+            int colorB =
+                fx(6,index*11+12);
+
+            int alphaA =
+                (int)(185*fadeA);
+
+            int alphaB =
+                (int)(185*fadeB);
+
+            vertex(
+                matrix,buffer,
+                previous.x()+nx*wa,
+                ya,
+                previous.z()+nz*wa,
+                colorA,0,
+                0,0
+            );
+
+            vertex(
+                matrix,buffer,
+                previous.x(),
+                ya+0.018,
+                previous.z(),
+                colorA,alphaA,
+                1,0
+            );
+
+            vertex(
+                matrix,buffer,
+                point.x(),
+                yb+0.018,
+                point.z(),
+                colorB,alphaB,
+                1,1
+            );
+
+            vertex(
+                matrix,buffer,
+                point.x()+nx*wb,
+                yb,
+                point.z()+nz*wb,
+                colorB,0,
+                0,1
+            );
+
+            vertex(
+                matrix,buffer,
+                previous.x(),
+                ya+0.018,
+                previous.z(),
+                colorA,alphaA,
+                0,0
+            );
+
+            vertex(
+                matrix,buffer,
+                previous.x()-nx*wa,
+                ya,
+                previous.z()-nz*wa,
+                colorA,0,
+                1,0
+            );
+
+            vertex(
+                matrix,buffer,
+                point.x()-nx*wb,
+                yb,
+                point.z()-nz*wb,
+                colorB,0,
+                1,1
+            );
+
+            vertex(
+                matrix,buffer,
+                point.x(),
+                yb+0.018,
+                point.z(),
+                colorB,alphaB,
+                0,1
+            );
+
+            index++;
+            previous=point;
+        }
+    }
+
+    // ========================================================
+    // HALO
+    // ========================================================
+
+    private static void drawHalo(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        double x,
+        double y,
+        double z,
+        double time
+    ) {
+        double floatOffset =
+            animations
+                ? Math.sin(time*2.2)*0.035
+                : 0;
+
+        double height =
+            y+2.12+floatOffset;
+
+        double radius =
+            0.22+strength[23]*0.025;
+
+        if (mode[23]==0) {
+            neonRing(
+                matrix,buffer,23,
+                x,height,z,
+                radius,1.0
+            );
+        }
+
+        if (mode[23]==1) {
+            glassRing(
+                matrix,buffer,23,
+                x,height,z,
+                radius,0.95
+            );
+        }
+
+        if (mode[23]==2) {
+            neonRing(
+                matrix,buffer,23,
+                x,height,z,
+                radius,1.0
+            );
+
+            neonRing(
+                matrix,buffer,23,
+                x,height+0.07,z,
+                radius*0.78,0.65
+            );
+        }
+    }
+
+    // ========================================================
+    // ORIGINAL SEGMENTED WINGS
+    // ========================================================
+
+    private static Vec3 wingPoint(
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double side,
+        double horizontal,
+        double height,
+        double depth
+    ) {
+        double sx =
+            Math.cos(yaw);
+
+        double sz =
+            Math.sin(yaw);
+
+        double bx =
+            Math.sin(yaw);
+
+        double bz =
+            -Math.cos(yaw);
+
+        return new Vec3(
+            x+sx*horizontal*side+bx*depth,
+            y+height,
+            z+sz*horizontal*side+bz*depth
+        );
+    }
+
+    private static void drawWings(
+        Matrix4f matrix,
+        VertexConsumer buffer,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double time
+    ) {
+        double scale =
+            0.65+strength[24]*0.085;
+
+        double flap =
+            animations
+                ? Math.sin(time*3.6)*0.22
+                : 0;
+
+        int segments =
+            mode[24]==1 ? 5 :
+            mode[24]==2 ? 10 : 7;
+
+        for (
+            int side=-1;
+            side<=1;
+            side+=2
+        ) {
+            for (
+                int i=0;
+                i<segments;
+                i++
+            ) {
+                double t =
+                    i/(double)segments;
+
+                double n =
+                    (i+1)/(double)segments;
+
+                double spanA =
+                    (0.18+t*0.78)*scale;
+
+                double spanB =
+                    (0.18+n*0.78)*scale;
+
+                double heightA =
+                    1.46+Math.sin(t*Math.PI)*0.46
+                    -t*0.28;
+
+                double heightB =
+                    1.46+Math.sin(n*Math.PI)*0.46
+                    -n*0.28;
+
+                double featherLength =
+                    (0.34+Math.sin(
+                        t*Math.PI
+                    )*0.34)*scale;
+
+                if (mode[24]==1) {
+                    featherLength*=0.8;
+                }
+
+                if (mode[24]==2) {
+                    featherLength*=1.15;
+                }
+
+                double depthA =
+                    0.22+t*(0.42+flap);
+
+                double depthB =
+                    0.22+n*(0.42+flap);
+
+                Vec3 a =
+                    wingPoint(
+                        x,y,z,yaw,side,
+                        spanA,
+                        heightA,
+                        depthA
+                    );
+
+                Vec3 b =
+                    wingPoint(
+                        x,y,z,yaw,side,
+                        spanB,
+                        heightB,
+                        depthB
+                    );
+
+                Vec3 c =
+                    wingPoint(
+                        x,y,z,yaw,side,
+                        spanB+0.17*scale,
+                        heightB-featherLength,
+                        depthB+0.18
+                    );
+
+                Vec3 d =
+                    wingPoint(
+                        x,y,z,yaw,side,
+                        spanA+0.13*scale,
+                        heightA-featherLength*0.73,
+                        depthA+0.12
+                    );
+
+                int mainColor =
+                    fx(24,i*17);
+
+                int lightColor =
+                    brighten(
+                        mainColor,
+                        0.38
+                    );
+
+                int darkColor =
+                    darken(
+                        mainColor,
+                        0.45
+                    );
+
+                quad(
+                    matrix,buffer,
+                    a,b,c,d,
+                    lightColor,
+                    mainColor,
+                    230,155
+                );
+
+                Vec3 offset =
+                    new Vec3(
+                        Math.sin(yaw)*0.045,
+                        -0.025,
+                        -Math.cos(yaw)*0.045
+                    );
+
+                Vec3 a2 =
+                    a.add(offset);
+
+                Vec3 b2 =
+                    b.add(offset);
+
+                Vec3 c2 =
+                    c.add(offset);
+
+                Vec3 d2 =
+                    d.add(offset);
+
+                quad(
+                    matrix,buffer,
+                    d2,c2,b2,a2,
+                    darkColor,
+                    mainColor,
+                    145,200
+                );
+
+                quad(
+                    matrix,buffer,
+                    a,a2,b2,b,
+                    lightColor,
+                    mainColor,
+                    225,215
+                );
+
+                quad(
+                    matrix,buffer,
+                    b,b2,c2,c,
+                    mainColor,
+                    darkColor,
+                    190,150
+                );
+
+                quad(
+                    matrix,buffer,
+                    c,c2,d2,d,
+                    darkColor,
+                    mainColor,
+                    125,155
+                );
+
+                quad(
+                    matrix,buffer,
+                    d,d2,a2,a,
+                    darkColor,
+                    lightColor,
+                    160,205
+                );
+            }
+        }
+    }
+
+    private static int brighten(
+        int c,
+        double amount
+    ) {
+        int r=(c>>16)&255;
+        int g=(c>>8)&255;
+        int b=c&255;
+
+        r+=(int)((255-r)*amount);
+        g+=(int)((255-g)*amount);
+        b+=(int)((255-b)*amount);
+
+        return 0xFF000000
+            |(r<<16)
+            |(g<<8)
+            |b;
+    }
+
+    private static int darken(
+        int c,
+        double amount
+    ) {
+        int r=(int)(
+            ((c>>16)&255)*(1-amount)
+        );
+
+        int g=(int)(
+            ((c>>8)&255)*(1-amount)
+        );
+
+        int b=(int)(
+            (c&255)*(1-amount)
+        );
+
+        return 0xFF000000
+            |(r<<16)
+            |(g<<8)
+            |b;
+    }
+}
+''')
+
+# ============================================================
+# UPDATE RUSSIAN MENU
+# ============================================================
+
+screen = lumina_read("NovaScreen.java")
+
+screen = screen.replace(
+    '"REBIRTH"',
+    '"LUMINA"'
+)
+
+screen = lumina_replace(
+    screen,
+    "private String modeName(int id) {",
+    r'''
+private String modeName(int id) {
+
+        if (id==5 || id==7) {
+            return switch (mode[id]) {
+                case 1 -> "Неон";
+                case 2 -> "Двойной";
+                default -> "Стекло";
+            };
+        }
+
+        if (id==6) {
+            return switch (mode[id]) {
+                case 1 -> "Тонкий";
+                case 2 -> "Широкий";
+                default -> "Лента";
+            };
+        }
+
+        if (id==23) {
+            return switch (mode[id]) {
+                case 1 -> "Стекло";
+                case 2 -> "Двойной";
+                default -> "Неон";
+            };
+        }
+
+        if (id==24) {
+            return switch (mode[id]) {
+                case 1 -> "Компактные";
+                case 2 -> "Большие";
+                default -> "Кристалл";
+            };
+        }
+
+''',
+    "new visual modes"
+)
+
+screen = lumina_replace(
+    screen,
+    '"Интенсивность: "+strength[id]',
+    r'''(
+                id==5 || id==7
+                    ? "Радиус: "
+                    : id==6
+                    ? "Длина следа: "
+                    : id==23 || id==24
+                    ? "Размер: "
+                    : "Интенсивность: "
+            )+strength[id]''',
+    "individual parameter labels"
+)
+
+screen = screen.replace(
+    '"NOVA  /  Правый Shift"',
+    '"LUMINA  /  Правый Shift"'
+)
+
+lumina_save("NovaScreen.java", screen)
+
+# ============================================================
+# VALIDATION
+# ============================================================
+
+lumina_required = [
+    "NovaClient.java",
+    "NovaConfig.java",
+    "NovaRender.java",
+    "NovaEffects.java",
+    "NovaHud.java",
+    "NovaScreen.java",
+    "NovaWorldRenderer.java"
+]
+
+for name in lumina_required:
+    source = lumina_read(name)
+
+    if not source.strip():
+        raise RuntimeError(
+            "Empty file: " + name
+        )
+
+    if source.count("{") != source.count("}"):
+        raise RuntimeError(
+            "Unbalanced braces: " + name
+        )
+
+    print(
+        "[LUMINA]",
+        name,
+        len(source.splitlines()),
+        "lines"
+    )
+
+print("==========================================")
+print("NOVA VISUALS 0.7.0 LUMINA")
+print("Custom world geometry generated")
+print("Glass / Neon / Double wave modes")
+print("Continuous trail geometry")
+print("Segmented wing geometry")
+print("Halo geometry")
+print("Ready for Gradle compilation")
+print("==========================================")
