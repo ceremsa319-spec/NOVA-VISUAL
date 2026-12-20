@@ -825,7 +825,7 @@ public class NovaClient implements ClientModInitializer {
             ) {
 
                 String name =
-                    effect.getDisplayName()
+                    effect.getEffect().value().getDisplayName()
                         .getString();
 
                 String duration =
