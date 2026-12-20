@@ -4742,3 +4742,2048 @@ print("Segmented wing geometry")
 print("Halo geometry")
 print("Ready for Gradle compilation")
 print("==========================================")
+
+
+# ============================================================
+# NOVA VISUALS 0.8.0 CELESTIAL
+# Requires NOVA 0.7.0 LUMINA
+# ============================================================
+
+from pathlib import Path
+import json
+
+print("[CELESTIAL] Installing NOVA Visuals 0.8.0")
+
+croot = Path("NOVA-Visuals")
+cjava = croot / "src/main/java/dev/nova"
+
+
+def cel_read(name):
+    return (cjava / name).read_text(encoding="utf-8")
+
+
+def cel_save(name, source):
+    (cjava / name).write_text(
+        source.strip() + "\n",
+        encoding="utf-8"
+    )
+
+
+def cel_replace(source, old, new, label):
+    if old not in source:
+        raise RuntimeError(
+            "[CELESTIAL] Missing marker: " + label
+        )
+
+    return source.replace(old, new, 1)
+
+
+def cel_section(source, start, end, replacement):
+    a = source.index(start)
+    b = source.index(end, a + len(start))
+
+    return source[:a] + replacement + source[b:]
+
+
+def cel_append(source, extra):
+    pos = source.rfind("}")
+
+    if pos < 0:
+        raise RuntimeError("Missing Java class closing brace")
+
+    return source[:pos] + "\n" + extra + "\n}\n"
+
+
+# ============================================================
+# VERSION
+# ============================================================
+
+meta_file = croot / "src/main/resources/fabric.mod.json"
+
+meta = json.loads(
+    meta_file.read_text(encoding="utf-8")
+)
+
+meta["version"] = "0.8.0"
+meta["description"] = (
+    "CELESTIAL - Custom 3D cosmetics and visual interface"
+)
+
+meta_file.write_text(
+    json.dumps(
+        meta,
+        indent=4,
+        ensure_ascii=False
+    ),
+    encoding="utf-8"
+)
+
+config = cel_read("NovaConfig.java")
+
+config = config.replace(
+    'VERSION = "0.7.0"',
+    'VERSION = "0.8.0"'
+)
+
+config = config.replace(
+    '"Корона",',
+    '"Головной убор",'
+)
+
+config = config.replace(
+    '"Орбита",',
+    '"Кристаллы",'
+)
+
+config = config.replace(
+    '"Сердце",',
+    '"3D Сердце",'
+)
+
+config = config.replace(
+    '"Галактика",',
+    '"Галактика",'
+)
+
+config = config.replace(
+    '"3D Крылья",',
+    '"Крылья",'
+)
+
+cel_save("NovaConfig.java", config)
+
+client = cel_read("NovaClient.java")
+
+client = client.replace(
+    "LUMINA 0.7.0",
+    "CELESTIAL 0.8.0"
+)
+
+cel_save("NovaClient.java", client)
+
+# ============================================================
+# REMOVE OLD PARTICLE COSMETICS
+# ============================================================
+
+effects = cel_read("NovaEffects.java")
+
+old_cosmetics = effects.index("// Crown")
+
+effects = effects[:old_cosmetics] + r'''
+        // CELESTIAL:
+        // Cosmetics are now rendered as geometry.
+    }
+}
+'''
+
+cel_save("NovaEffects.java", effects)
+
+# ============================================================
+# CUSTOM MODEL ENGINE
+# ============================================================
+
+world = cel_read("NovaWorldRenderer.java")
+
+world = cel_replace(
+    world,
+    "if (enabled[24]) {",
+    r'''
+                        if (enabled[25]) {
+                            celestialHeadwear(
+                                matrix,buffer,
+                                x,y,z,yaw,time
+                            );
+                        }
+
+                        if (enabled[26]) {
+                            celestialOrbit(
+                                matrix,buffer,
+                                x,y,z,time
+                            );
+                        }
+
+                        if (enabled[27]) {
+                            celestialHeart(
+                                matrix,buffer,
+                                x,y,z,yaw,time
+                            );
+                        }
+
+                        if (enabled[28]) {
+                            celestialGalaxy(
+                                matrix,buffer,
+                                x,y,z,time
+                            );
+                        }
+
+                        if (enabled[24]) {''',
+    "cosmetic renderer registration"
+)
+
+world = cel_replace(
+    world,
+    "drawWings(\n                                matrix,",
+    "celestialWings(\n                                matrix,",
+    "new wing renderer"
+)
+
+world = cel_append(world, r'''
+
+    // ========================================================
+    // CELESTIAL 3D MODEL UTILITIES
+    // ========================================================
+
+    private static void face(
+        Matrix4f m,
+        VertexConsumer b,
+        Vec3 a,
+        Vec3 c,
+        Vec3 d,
+        Vec3 e,
+        int color,
+        int opacity
+    ) {
+        quad(
+            m,b,
+            a,c,d,e,
+            color,color,
+            opacity,opacity
+        );
+    }
+
+    private static void triangle(
+        Matrix4f m,
+        VertexConsumer b,
+        Vec3 a,
+        Vec3 c,
+        Vec3 d,
+        int color,
+        int opacity
+    ) {
+        face(
+            m,b,
+            a,c,d,d,
+            color,opacity
+        );
+    }
+
+    private static Vec3 circlePoint(
+        double x,
+        double y,
+        double z,
+        double angle,
+        double radius
+    ) {
+        return new Vec3(
+            x+Math.cos(angle)*radius,
+            y,
+            z+Math.sin(angle)*radius
+        );
+    }
+
+    private static Vec3 localPoint(
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double horizontal,
+        double vertical,
+        double depth
+    ) {
+        return new Vec3(
+            x+Math.cos(yaw)*horizontal
+                +Math.sin(yaw)*depth,
+
+            y+vertical,
+
+            z+Math.sin(yaw)*horizontal
+                -Math.cos(yaw)*depth
+        );
+    }
+
+    // ========================================================
+    // FACETED CRYSTAL
+    // ========================================================
+
+    private static void crystal(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double radius,
+        double height,
+        double rotation,
+        int color,
+        int opacity
+    ) {
+        int sides=6;
+
+        Vec3 top=new Vec3(
+            x,y+height,z
+        );
+
+        Vec3 bottom=new Vec3(
+            x,y-height*0.85,z
+        );
+
+        for (int i=0;i<sides;i++) {
+            double a=rotation+TAU*i/sides;
+
+            double n=rotation+TAU*(i+1)/sides;
+
+            Vec3 p=circlePoint(
+                x,y,z,a,radius
+            );
+
+            Vec3 q=circlePoint(
+                x,y,z,n,radius
+            );
+
+            int upper=i%2==0
+                ? brighten(color,0.44)
+                : color;
+
+            int lower=i%2==0
+                ? darken(color,0.18)
+                : darken(color,0.4);
+
+            triangle(
+                m,b,
+                top,p,q,
+                upper,opacity
+            );
+
+            triangle(
+                m,b,
+                bottom,q,p,
+                lower,opacity
+            );
+        }
+    }
+
+    // ========================================================
+    // ORIGINAL MODEL: CELESTIAL CROWN
+    // ========================================================
+
+    private static void celestialHeadwear(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double time
+    ) {
+        if (mode[25]==1) {
+            celestialHat(
+                m,b,x,y,z,time
+            );
+            return;
+        }
+
+        if (mode[25]==2) {
+            celestialHorns(
+                m,b,x,y,z,yaw,time
+            );
+            return;
+        }
+
+        int count=12;
+
+        double radius=
+            0.295+strength[25]*0.012;
+
+        double base=y+1.89;
+
+        double rotation=
+            animations ? time*0.3 : 0;
+
+        for (int i=0;i<count;i++) {
+            double a=
+                rotation+TAU*i/count;
+
+            double n=
+                rotation+TAU*(i+1)/count;
+
+            double mid=(a+n)*0.5;
+
+            int color=fx(
+                25,i*360/count
+            );
+
+            Vec3 p1=circlePoint(
+                x,base,z,a,radius
+            );
+
+            Vec3 p2=circlePoint(
+                x,base,z,n,radius
+            );
+
+            Vec3 p3=circlePoint(
+                x,base+0.095,z,
+                n,radius+0.015
+            );
+
+            Vec3 p4=circlePoint(
+                x,base+0.095,z,
+                a,radius+0.015
+            );
+
+            quad(
+                m,b,
+                p1,p2,p3,p4,
+                darken(color,0.36),
+                color,
+                240,255
+            );
+
+            double spikeHeight=
+                i%2==0 ? 0.24 : 0.175;
+
+            Vec3 tip=circlePoint(
+                x,base+spikeHeight,z,
+                mid,radius+0.028
+            );
+
+            triangle(
+                m,b,
+                p4,p3,tip,
+                brighten(color,0.23),
+                255
+            );
+
+            Vec3 innerTip=circlePoint(
+                x,base+spikeHeight-0.015,
+                z,mid,radius-0.019
+            );
+
+            triangle(
+                m,b,
+                p3,p4,innerTip,
+                darken(color,0.26),
+                255
+            );
+
+            if (i%2==0) {
+                Vec3 gem=circlePoint(
+                    x,base+0.09,z,
+                    mid,radius+0.038
+                );
+
+                crystal(
+                    m,b,
+                    gem.x,gem.y,gem.z,
+                    0.026,0.046,
+                    rotation,
+                    brighten(color,0.65),
+                    255
+                );
+            }
+        }
+
+        band(
+            m,b,25,
+            x,base+0.006,z,
+            radius-0.018,
+            radius+0.022,
+            0,0.008,
+            180,255
+        );
+    }
+
+    // ========================================================
+    // ORIGINAL MODEL: CHINA HAT
+    // ========================================================
+
+    private static void celestialHat(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double time
+    ) {
+        int count=64;
+
+        double radius=
+            0.47+strength[25]*0.039;
+
+        double base=y+1.91;
+
+        double height=
+            0.24+strength[25]*0.012;
+
+        Vec3 center=new Vec3(
+            x,base+height,z
+        );
+
+        Vec3 innerCenter=new Vec3(
+            x,base+height-0.035,z
+        );
+
+        for (int i=0;i<count;i++) {
+            double a=TAU*i/count;
+            double n=TAU*(i+1)/count;
+
+            Vec3 p=circlePoint(
+                x,base,z,a,radius
+            );
+
+            Vec3 q=circlePoint(
+                x,base,z,n,radius
+            );
+
+            Vec3 p2=circlePoint(
+                x,base-0.027,z,
+                a,radius
+            );
+
+            Vec3 q2=circlePoint(
+                x,base-0.027,z,
+                n,radius
+            );
+
+            int c=fx(
+                25,i*360/count
+            );
+
+            int shade=i%8==0
+                ? brighten(c,0.32)
+                : darken(c,0.06);
+
+            triangle(
+                m,b,
+                center,p,q,
+                shade,175
+            );
+
+            triangle(
+                m,b,
+                innerCenter,q2,p2,
+                darken(c,0.42),
+                165
+            );
+
+            face(
+                m,b,
+                p,q,q2,p2,
+                brighten(c,0.35),
+                235
+            );
+        }
+
+        band(
+            m,b,25,
+            x,base+0.008,z,
+            radius-0.025,
+            radius+0.01,
+            0,0,
+            175,245
+        );
+
+        band(
+            m,b,25,
+            x,base,z,
+            radius+0.01,
+            radius+0.09,
+            0,0,
+            75,0
+        );
+
+        crystal(
+            m,b,
+            x,base+height+0.025,z,
+            0.035,0.055,
+            animations ? time : 0,
+            fx(25,0),245
+        );
+    }
+
+    // ========================================================
+    // ORIGINAL MODEL: CRYSTAL HORNS
+    // ========================================================
+
+    private static void celestialHorns(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double time
+    ) {
+        double size=
+            0.65+strength[25]*0.075;
+
+        for (int side=-1;side<=1;side+=2) {
+            int segments=8;
+            int sides=6;
+
+            for (int i=0;i<segments;i++) {
+                double t=i/(double)segments;
+
+                double n=(i+1)/(double)segments;
+
+                Vec3 a=localPoint(
+                    x,y,z,yaw,
+                    side*(0.19+Math.sin(
+                        t*Math.PI*0.75
+                    )*0.22*size),
+                    1.69+t*0.42*size,
+                    0.02+t*t*0.19
+                );
+
+                Vec3 end=localPoint(
+                    x,y,z,yaw,
+                    side*(0.19+Math.sin(
+                        n*Math.PI*0.75
+                    )*0.22*size),
+                    1.69+n*0.42*size,
+                    0.02+n*n*0.19
+                );
+
+                double r1=
+                    0.105*(1-t)*size;
+
+                double r2=
+                    0.105*(1-n)*size;
+
+                int c=fx(
+                    25,i*20
+                );
+
+                for (int j=0;j<sides;j++) {
+                    double u=TAU*j/sides;
+                    double v=TAU*(j+1)/sides;
+
+                    Vec3 p=circlePoint(
+                        a.x,a.y,a.z,u,r1
+                    );
+
+                    Vec3 q=circlePoint(
+                        a.x,a.y,a.z,v,r1
+                    );
+
+                    Vec3 r=circlePoint(
+                        end.x,end.y,end.z,v,r2
+                    );
+
+                    Vec3 s=circlePoint(
+                        end.x,end.y,end.z,u,r2
+                    );
+
+                    int color=j%2==0
+                        ? c
+                        : darken(c,0.25);
+
+                    quad(
+                        m,b,
+                        p,q,r,s,
+                        darken(color,0.35*(1-t)),
+                        brighten(color,n*0.3),
+                        255,255
+                    );
+                }
+            }
+        }
+    }
+
+    // ========================================================
+    // FLOATING CRYSTAL ORBIT
+    // ========================================================
+
+    private static void celestialOrbit(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double time
+    ) {
+        double t=animations
+            ? time
+            : 0;
+
+        int count=mode[26]==0
+            ? 4
+            : mode[26]==1 ? 6 : 3;
+
+        double radius=
+            0.58+strength[26]*0.064;
+
+        for (int i=0;i<count;i++) {
+            double a=
+                t*1.55+TAU*i/count;
+
+            double px=x+Math.cos(a)*radius;
+
+            double pz=z+Math.sin(a)*radius;
+
+            double py=y+1.05+
+                Math.sin(a*2+t)*0.32;
+
+            if (mode[26]==1) {
+                py=y+0.95+Math.sin(a)*0.56;
+            }
+
+            if (mode[26]==2) {
+                py=y+1.16+
+                    Math.cos(a*3)*0.23;
+            }
+
+            double size=mode[26]==2
+                ? 0.12
+                : 0.073;
+
+            crystal(
+                m,b,
+                px,py,pz,
+                size,size*1.95,
+                t*2+i,
+                fx(26,i*360/count),
+                235
+            );
+
+            crystal(
+                m,b,
+                px,py,pz,
+                size*1.38,
+                size*2.35,
+                -t+i,
+                fx(26,i*360/count),
+                42
+            );
+        }
+    }
+
+    // ========================================================
+    // FACETED HEART
+    // ========================================================
+
+    private static Vec3 heartPoint(
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double a,
+        double scale
+    ) {
+        double h=
+            16*Math.pow(
+                Math.sin(a),3
+            )/32.0;
+
+        double v=(
+            13*Math.cos(a)
+            -5*Math.cos(2*a)
+            -2*Math.cos(3*a)
+            -Math.cos(4*a)
+        )/32.0;
+
+        return localPoint(
+            x,y,z,yaw,
+            h*scale,
+            v*scale,
+            0
+        );
+    }
+
+    private static void celestialHeart(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double time
+    ) {
+        double scale=
+            0.26+strength[27]*0.052;
+
+        if (animations) {
+            scale*=1+Math.sin(time*4)*0.055;
+        }
+
+        double base=mode[27]==1
+            ? 2.43
+            : 1.26;
+
+        double depth=mode[27]==1
+            ? 0.0
+            : 0.47;
+
+        Vec3 center=localPoint(
+            x,y,z,yaw,
+            0,base,depth
+        );
+
+        double turn=mode[27]==2 && animations
+            ? time*1.25
+            : yaw;
+
+        Vec3 front=localPoint(
+            center.x,center.y,center.z,
+            turn,
+            0,0,-scale*0.18
+        );
+
+        Vec3 back=localPoint(
+            center.x,center.y,center.z,
+            turn,
+            0,0,scale*0.18
+        );
+
+        int count=32;
+
+        for (int i=0;i<count;i++) {
+            Vec3 p=heartPoint(
+                center.x,center.y,center.z,
+                turn,
+                TAU*i/count,
+                scale
+            );
+
+            Vec3 q=heartPoint(
+                center.x,center.y,center.z,
+                turn,
+                TAU*(i+1)/count,
+                scale
+            );
+
+            int c=fx(
+                27,i*360/count
+            );
+
+            int shade=i%3==0
+                ? brighten(c,0.28)
+                : c;
+
+            triangle(
+                m,b,
+                front,p,q,
+                shade,235
+            );
+
+            triangle(
+                m,b,
+                back,q,p,
+                darken(c,0.25),
+                230
+            );
+        }
+    }
+
+    // ========================================================
+    // CRYSTAL GALAXY
+    // ========================================================
+
+    private static void celestialGalaxy(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double time
+    ) {
+        double t=animations
+            ? time
+            : 0;
+
+        int arms=mode[28]==0
+            ? 2
+            : mode[28]==1 ? 3 : 4;
+
+        int count=4+strength[28];
+
+        for (int arm=0;arm<arms;arm++) {
+            for (int i=0;i<count;i++) {
+                double progress=
+                    i/(double)count;
+
+                double a=
+                    t*1.3+
+                    TAU*arm/arms+
+                    progress*4.2;
+
+                double radius=
+                    0.28+progress*0.9;
+
+                double px=
+                    x+Math.cos(a)*radius;
+
+                double py=
+                    y+0.24+
+                    progress*0.36+
+                    Math.sin(a+t)*0.12;
+
+                double pz=
+                    z+Math.sin(a)*radius;
+
+                double size=
+                    0.021+
+                    (1-progress)*0.027;
+
+                crystal(
+                    m,b,
+                    px,py,pz,
+                    size,size*1.2,
+                    t*2+i,
+                    fx(28,arm*90+i*22),
+                    215
+                );
+            }
+        }
+    }
+
+    // ========================================================
+    // NEW WING ENGINE
+    // ========================================================
+
+    private static void celestialWings(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        double time
+    ) {
+        double scale=
+            0.7+strength[24]*0.082;
+
+        double flap=animations
+            ? Math.sin(time*3.1)*0.22
+            : 0.0;
+
+        double lift=animations
+            ? Math.cos(time*3.1)*0.045
+            : 0.0;
+
+        for (int side=-1;side<=1;side+=2) {
+            if (mode[24]==1) {
+                demonWing(
+                    m,b,x,y,z,yaw,
+                    side,scale,flap,lift
+                );
+            } else if (mode[24]==2) {
+                crystalWing(
+                    m,b,x,y,z,yaw,
+                    side,scale,flap,lift
+                );
+            } else {
+                angelWing(
+                    m,b,x,y,z,yaw,
+                    side,scale,flap,lift
+                );
+            }
+        }
+    }
+
+    // ========================================================
+    // ANGEL WINGS
+    // ========================================================
+
+    private static void angelWing(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        int side,
+        double scale,
+        double flap,
+        double lift
+    ) {
+        for (int layer=0;layer<3;layer++) {
+            int count=10-layer*2;
+
+            for (int i=0;i<count;i++) {
+                double t=i/(double)count;
+
+                double n=(i+1)/(double)count;
+
+                double horizontal=
+                    (0.13+t*0.98)*scale;
+
+                double next=
+                    (0.13+n*0.98)*scale;
+
+                double vertical=
+                    1.42+
+                    Math.sin(t*Math.PI)*0.48
+                    +t*0.15
+                    -layer*0.105
+                    +lift*t;
+
+                double nextVertical=
+                    1.42+
+                    Math.sin(n*Math.PI)*0.48
+                    +n*0.15
+                    -layer*0.105
+                    +lift*n;
+
+                double depth=
+                    0.2+t*(0.52+flap)
+                    +layer*0.045;
+
+                double length=
+                    (0.33+t*0.45)
+                    *scale
+                    *(1-layer*0.18);
+
+                Vec3 a=wingPoint(
+                    x,y,z,yaw,side,
+                    horizontal,
+                    vertical,
+                    depth
+                );
+
+                Vec3 c=wingPoint(
+                    x,y,z,yaw,side,
+                    next+0.035,
+                    nextVertical,
+                    depth+0.04
+                );
+
+                Vec3 tip=wingPoint(
+                    x,y,z,yaw,side,
+                    next+0.17*scale,
+                    nextVertical-length,
+                    depth+0.19
+                );
+
+                Vec3 mid=wingPoint(
+                    x,y,z,yaw,side,
+                    horizontal+0.07*scale,
+                    vertical-length*0.58,
+                    depth+0.14
+                );
+
+                Vec3 ridge=wingPoint(
+                    x,y,z,yaw,side,
+                    (horizontal+next)*0.5+0.04,
+                    vertical-length*0.33,
+                    depth+0.045
+                );
+
+                int color=fx(
+                    24,layer*35+i*8
+                );
+
+                int base=layer==0
+                    ? color
+                    : brighten(color,layer*0.1);
+
+                triangle(
+                    m,b,
+                    a,c,ridge,
+                    brighten(base,0.37),
+                    248
+                );
+
+                triangle(
+                    m,b,
+                    c,tip,ridge,
+                    base,240
+                );
+
+                triangle(
+                    m,b,
+                    tip,mid,ridge,
+                    darken(base,0.18),
+                    235
+                );
+
+                triangle(
+                    m,b,
+                    mid,a,ridge,
+                    brighten(base,0.14),
+                    245
+                );
+
+                face(
+                    m,b,
+                    mid,tip,c,a,
+                    darken(base,0.1),
+                    200
+                );
+            }
+        }
+    }
+
+    // ========================================================
+    // DEMON WINGS
+    // ========================================================
+
+    private static void demonWing(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        int side,
+        double scale,
+        double flap,
+        double lift
+    ) {
+        Vec3 root=wingPoint(
+            x,y,z,yaw,side,
+            0.15,1.35,0.19
+        );
+
+        Vec3 joint=wingPoint(
+            x,y,z,yaw,side,
+            0.57*scale,
+            1.92+lift,
+            0.36+flap*0.42
+        );
+
+        int count=5;
+
+        for (int i=0;i<count;i++) {
+            double t=i/(double)count;
+
+            double n=(i+1)/(double)count;
+
+            Vec3 p=wingPoint(
+                x,y,z,yaw,side,
+                (0.32+t*1.14)*scale,
+                0.87+t*0.49+lift,
+                0.36+t*(0.38+flap)
+            );
+
+            Vec3 q=wingPoint(
+                x,y,z,yaw,side,
+                (0.32+n*1.14)*scale,
+                0.87+n*0.49+lift,
+                0.36+n*(0.38+flap)
+            );
+
+            Vec3 notch=wingPoint(
+                x,y,z,yaw,side,
+                (0.32+(t+n)*0.57)*scale,
+                1.04+(t+n)*0.245+lift,
+                0.38+(t+n)*0.5*(0.38+flap)
+            );
+
+            int color=fx(
+                24,i*19
+            );
+
+            int membrane=
+                darken(color,0.42);
+
+            triangle(
+                m,b,
+                joint,p,notch,
+                membrane,205
+            );
+
+            triangle(
+                m,b,
+                joint,notch,q,
+                darken(color,0.25),
+                210
+            );
+
+            Vec3 offset=new Vec3(
+                Math.cos(yaw)*0.024,
+                0.024,
+                Math.sin(yaw)*0.024
+            );
+
+            face(
+                m,b,
+                joint,
+                joint.add(offset),
+                p.add(offset),
+                p,
+                brighten(color,0.25),
+                255
+            );
+
+            crystal(
+                m,b,
+                p.x,p.y,p.z,
+                0.033,0.09,
+                i,color,250
+            );
+
+            if (i==0) {
+                triangle(
+                    m,b,
+                    root,joint,p,
+                    darken(color,0.32),
+                    225
+                );
+            }
+
+            if (i==count-1) {
+                Vec3 tip=wingPoint(
+                    x,y,z,yaw,side,
+                    1.53*scale,
+                    1.73+lift,
+                    0.86+flap
+                );
+
+                triangle(
+                    m,b,
+                    joint,q,tip,
+                    color,230
+                );
+
+                crystal(
+                    m,b,
+                    tip.x,tip.y,tip.z,
+                    0.045,0.14,
+                    i,
+                    brighten(color,0.32),
+                    255
+                );
+            }
+        }
+
+        crystal(
+            m,b,
+            joint.x,joint.y,joint.z,
+            0.075,0.16,
+            0,fx(24,0),255
+        );
+    }
+
+    // ========================================================
+    // CRYSTAL WINGS
+    // ========================================================
+
+    private static void crystalWing(
+        Matrix4f m,
+        VertexConsumer b,
+        double x,
+        double y,
+        double z,
+        double yaw,
+        int side,
+        double scale,
+        double flap,
+        double lift
+    ) {
+        int count=9;
+
+        for (int i=0;i<count;i++) {
+            double t=i/(double)(count-1);
+
+            double angle=
+                -0.88+t*1.9;
+
+            double length=
+                (0.7+Math.sin(
+                    t*Math.PI
+                )*0.5)*scale;
+
+            double rootH=0.17+t*0.15;
+
+            double rootV=1.26+t*0.28;
+
+            double depth=
+                0.25+t*0.11;
+
+            Vec3 base=wingPoint(
+                x,y,z,yaw,side,
+                rootH,rootV,depth
+            );
+
+            Vec3 tip=wingPoint(
+                x,y,z,yaw,side,
+                rootH+Math.cos(angle)*length,
+                rootV+Math.sin(angle)*length+lift,
+                depth+0.34+flap
+            );
+
+            Vec3 center=base.lerp(
+                tip,0.57
+            );
+
+            double radius=
+                0.07+Math.sin(
+                    t*Math.PI
+                )*0.034;
+
+            Vec3 a=center.add(
+                0,radius,0
+            );
+
+            Vec3 c=center.add(
+                Math.sin(yaw)*radius,
+                0,
+                -Math.cos(yaw)*radius
+            );
+
+            Vec3 d=center.add(
+                0,-radius,0
+            );
+
+            Vec3 e=center.add(
+                -Math.sin(yaw)*radius,
+                0,
+                Math.cos(yaw)*radius
+            );
+
+            Vec3[] ring={
+                a,c,d,e
+            };
+
+            int color=fx(
+                24,i*23
+            );
+
+            for (int j=0;j<4;j++) {
+                Vec3 p=ring[j];
+
+                Vec3 q=ring[(j+1)%4];
+
+                int shade=j%2==0
+                    ? brighten(color,0.42)
+                    : color;
+
+                triangle(
+                    m,b,
+                    tip,p,q,
+                    shade,218
+                );
+
+                triangle(
+                    m,b,
+                    base,q,p,
+                    darken(color,0.23),
+                    235
+                );
+            }
+        }
+    }
+
+''')
+
+cel_save("NovaWorldRenderer.java", world)
+
+# ============================================================
+# NEW UI RENDERING UTILITIES
+# ============================================================
+
+render = cel_read("NovaRender.java")
+
+render = cel_append(render, r'''
+
+    public static void celestialCard(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int color,
+        boolean active,
+        float hover
+    ) {
+        int border=active
+            ? alpha(color,78+(int)(hover*65))
+            : alpha(0x77778B,45+(int)(hover*55));
+
+        if (active && shadows && hover>0.2f) {
+            glow(
+                g,x,y,w,h,color
+            );
+        }
+
+        rounded(
+            g,x,y,w,h,
+            6,border
+        );
+
+        int brightness=
+            17+(int)(hover*10);
+
+        int bg=0xFF000000
+            |(brightness<<16)
+            |(brightness<<8)
+            |(brightness+8);
+
+        rounded(
+            g,x+1,y+1,
+            w-2,h-2,
+            5,bg
+        );
+
+        if (active) {
+            rounded(
+                g,x+1,y+1,
+                w-2,h-2,
+                5,alpha(color,15)
+            );
+
+            rounded(
+                g,x+2,y+6,
+                2,h-12,
+                1,alpha(color,215)
+            );
+        }
+
+        g.fill(
+            x+8,y+1,
+            x+w-8,y+2,
+            0x12FFFFFF
+        );
+    }
+
+    public static void celestialCategory(
+        GuiGraphics g,
+        int x,
+        int y,
+        int index,
+        int color
+    ) {
+        switch (index) {
+
+            case 0 -> {
+                for (int i=0;i<7;i++) {
+                    g.fill(
+                        x+i,y+i,
+                        x+i+2,y+i+2,
+                        color
+                    );
+
+                    g.fill(
+                        x+6-i,y+i,
+                        x+8-i,y+i+2,
+                        color
+                    );
+                }
+            }
+
+            case 1 -> {
+                for (int i=0;i<4;i++) {
+                    g.fill(
+                        x+i,y+i,
+                        x+i+2,y+i+2,
+                        color
+                    );
+
+                    g.fill(
+                        x+6-i,y+i,
+                        x+8-i,y+i+2,
+                        color
+                    );
+                }
+
+                g.fill(
+                    x+3,y+3,
+                    x+5,y+8,
+                    color
+                );
+            }
+
+            case 2 -> {
+                rounded(
+                    g,x+2,y,
+                    5,4,2,color
+                );
+
+                rounded(
+                    g,x,y+5,
+                    9,4,2,color
+                );
+            }
+
+            case 3 -> {
+                rounded(
+                    g,x,y+1,
+                    9,6,3,color
+                );
+
+                rounded(
+                    g,x+3,y+2,
+                    3,4,1,0xFF16161E
+                );
+            }
+
+            case 4 -> {
+                rounded(
+                    g,x,y,
+                    9,9,4,color
+                );
+
+                g.fill(
+                    x+1,y+4,
+                    x+8,y+5,
+                    0xFF16161E
+                );
+
+                g.fill(
+                    x+4,y+1,
+                    x+5,y+8,
+                    0xFF16161E
+                );
+            }
+
+            case 5 -> {
+                logo(
+                    g,x+4,y+4,color
+                );
+            }
+
+            case 6 -> {
+                rounded(
+                    g,x,y,
+                    4,4,1,color
+                );
+
+                rounded(
+                    g,x+5,y,
+                    4,4,1,color
+                );
+
+                rounded(
+                    g,x,y+5,
+                    4,4,1,color
+                );
+
+                rounded(
+                    g,x+5,y+5,
+                    4,4,1,color
+                );
+            }
+
+            case 7 -> {
+                rounded(
+                    g,x,y+1,
+                    4,4,2,
+                    0xFFFF8CAA
+                );
+
+                rounded(
+                    g,x+5,y+1,
+                    4,4,2,
+                    0xFF85DFFF
+                );
+
+                rounded(
+                    g,x+2,y+5,
+                    5,4,2,
+                    0xFFC19AFF
+                );
+            }
+
+            default -> {
+                for (int i=0;i<3;i++) {
+                    int py=y+i*3;
+
+                    g.fill(
+                        x,py+1,
+                        x+9,py+2,
+                        color
+                    );
+
+                    int px=x+(i%2==0 ? 2 : 5);
+
+                    rounded(
+                        g,px,py,
+                        3,3,1,color
+                    );
+                }
+            }
+        }
+    }
+
+''')
+
+cel_save("NovaRender.java", render)
+
+# ============================================================
+# MENU CELESTIAL
+# ============================================================
+
+screen = cel_read("NovaScreen.java")
+
+screen = screen.replace(
+    'private int category=0;',
+    '''private static int rememberedCategory=0;
+    private int category=rememberedCategory;'''
+)
+
+screen = screen.replace(
+    'category=i;\n                selected=-1;',
+    '''category=i;
+                rememberedCategory=i;
+                selected=-1;'''
+)
+
+screen = screen.replace(
+    '"LUMINA"',
+    '"CELESTIAL"'
+)
+
+screen = screen.replace(
+    '"LUMINA  /  Правый Shift"',
+    '"CELESTIAL  /  Правый Shift"'
+)
+
+screen = screen.replace(
+    '0x8804070D',
+    '0x9C030409'
+)
+
+screen = screen.replace(
+    '0x0B0B11',
+    '0x090A10'
+)
+
+screen = screen.replace(
+    '0xBE111119',
+    '0xD20E0F18'
+)
+
+screen = screen.replace(
+    '0xFF92929F',
+    '0xFFA0A1B3'
+)
+
+screen = cel_replace(
+    screen,
+    'text(g,"NOVA",x+35,y+10,WHITE);',
+    r'''
+        text(
+            g,"NOVA",
+            x+34,y+9,WHITE
+        );
+
+        g.fill(
+            x+34,y+19,
+            x+79,y+20,
+            alpha(accent,62)
+        );
+''',
+    "new menu logo"
+)
+
+screen = screen.replace(
+    'x+35,y+21,',
+    'x+34,y+22,'
+)
+
+screen = cel_replace(
+    screen,
+    '''text(
+                g,CATEGORIES[i],
+                bx+7,by+5,
+                active ? accent :
+                over ? WHITE : MUTED
+            );''',
+    r'''
+            int categoryColor=active
+                ? accent
+                : over ? WHITE : MUTED;
+
+            celestialCategory(
+                g,bx+6,by+4,
+                i,categoryColor
+            );
+
+            text(
+                g,
+                fit(CATEGORIES[i],60),
+                bx+19,by+5,
+                categoryColor
+            );
+
+            if (active) {
+                rounded(
+                    g,bx+75,by+6,
+                    2,5,1,accent
+                );
+            }
+''',
+    "category icons"
+)
+
+screen = cel_section(
+    screen,
+    "if (enabled[id]) {\n                rounded(",
+    'text(\n                g,\n                fit(NAMES[id],89),',
+    r'''
+            celestialCard(
+                g,bx,by,
+                100,26,
+                accent,
+                enabled[id],
+                hover[id]
+            );
+
+            '''
+)
+
+screen = screen.replace(
+    "fit(NAMES[id],89)",
+    "fit(NAMES[id],88)"
+)
+
+screen = screen.replace(
+    "bx+5,by+4,",
+    "bx+7,by+4,"
+)
+
+screen = screen.replace(
+    "bx+6,by+16,",
+    "bx+8,by+16,"
+)
+
+screen = screen.replace(
+    "bx+15,by+14,",
+    "bx+17,by+14,"
+)
+
+screen = screen.replace(
+    '"ЛКМ: вкл/выкл   ПКМ: настройки"',
+    '"ЛКМ: включить  /  ПКМ: настроить"'
+)
+
+screen = cel_replace(
+    screen,
+    "private String modeName(int id) {",
+    r'''
+private String modeName(int id) {
+
+        if (id==25) {
+            return switch (mode[id]) {
+                case 1 -> "China Hat";
+                case 2 -> "Рога";
+                default -> "Корона";
+            };
+        }
+
+        if (id==26) {
+            return switch (mode[id]) {
+                case 1 -> "Наклонная";
+                case 2 -> "Крупные";
+                default -> "Орбита";
+            };
+        }
+
+        if (id==27) {
+            return switch (mode[id]) {
+                case 1 -> "Над головой";
+                case 2 -> "Вращение";
+                default -> "За спиной";
+            };
+        }
+
+        if (id==28) {
+            return switch (mode[id]) {
+                case 1 -> "Три луча";
+                case 2 -> "Четыре луча";
+                default -> "Два луча";
+            };
+        }
+
+        if (id==33) {
+            return switch (mode[id]) {
+                case 1 -> "Справа";
+                case 2 -> "Компактная";
+                default -> "Над панелью";
+            };
+        }
+
+''',
+    "cosmetics settings"
+)
+
+screen = cel_section(
+    screen,
+    "if (id==24) {\n            return switch",
+    "if (id==29) {",
+    r'''
+        if (id==24) {
+            return switch (mode[id]) {
+                case 1 -> "Демон";
+                case 2 -> "Кристалл";
+                default -> "Ангел";
+            };
+        }
+
+        '''
+)
+
+screen = screen.replace(
+    'id==23 || id==24',
+    'id>=23 && id<=28'
+)
+
+screen = screen.replace(
+    '"Интенсивность: "',
+    '"Сила эффекта: "'
+)
+
+screen = screen.replace(
+    '"Параметры зависят от функции"',
+    '"ЛКМ по режиму для переключения"'
+)
+
+screen = screen.replace(
+    '"Независимые цвета"',
+    '"Персонализация NOVA"'
+)
+
+screen = screen.replace(
+    '"Быстрые темы"',
+    '"Коллекция тем"'
+)
+
+screen = screen.replace(
+    '"Лил."',
+    '"Аметист"'
+)
+
+screen = screen.replace(
+    '"Снег"',
+    '"Белая"'
+)
+
+screen = screen.replace(
+    '"Лёд"',
+    '"Мороз"'
+)
+
+screen = screen.replace(
+    '"Настройки сохраняются сами"',
+    '"Автосохранение включено"'
+)
+
+# Improved feature panel
+
+screen = cel_replace(
+    screen,
+    "panel(g,x+100,y+42,205,164);",
+    r'''
+        glow(
+            g,x+101,y+43,
+            203,162,c
+        );
+
+        panel(
+            g,x+100,y+42,
+            205,164
+        );
+
+        rounded(
+            g,x+104,y+47,
+            197,20,5,
+            alpha(c,18)
+        );
+
+        g.fill(
+            x+110,y+70,
+            x+294,y+71,
+            0x20FFFFFF
+        );
+
+        g.fill(
+            x+110,y+122,
+            x+294,y+123,
+            0x20FFFFFF
+        );
+''',
+    "feature panel"
+)
+
+# Main panel accent
+
+screen = cel_replace(
+    screen,
+    "// Main area",
+    r'''
+        rounded(
+            g,x+101,y+29,
+            32,2,1,
+            accent
+        );
+
+        // Main area
+''',
+    "header accent"
+)
+
+cel_save("NovaScreen.java", screen)
+
+# ============================================================
+# ARMOR HUD WITH REAL ITEM ICONS
+# ============================================================
+
+hud = cel_read("NovaHud.java")
+
+hud = cel_section(
+    hud,
+    "// Armor durability",
+    "// Active potion effects",
+    r'''
+        // CELESTIAL ARMOR HUD
+
+        if (enabled[33]) {
+            EquipmentSlot[] armorSlots={
+                EquipmentSlot.HEAD,
+                EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS,
+                EquipmentSlot.FEET
+            };
+
+            int armorMode=mode[33];
+
+            int cell=armorMode==2
+                ? 20
+                : 28;
+
+            int fullWidth=cell*4+8;
+
+            int startX=cx-fullWidth/2;
+
+            int startY=h-102;
+
+            boolean hasArmor=false;
+
+            for (EquipmentSlot slot:armorSlots) {
+                if (!p.getItemBySlot(slot).isEmpty()) {
+                    hasArmor=true;
+                    break;
+                }
+            }
+
+            if (hasArmor) {
+                if (armorMode!=1) {
+                    panel(
+                        g,startX,startY,
+                        fullWidth,
+                        armorMode==2 ? 25 : 34
+                    );
+                }
+
+                for (int i=0;i<armorSlots.length;i++) {
+                    var stack=p.getItemBySlot(
+                        armorSlots[i]
+                    );
+
+                    int bx=armorMode==1
+                        ? w-42
+                        : startX+4+i*cell;
+
+                    int by=armorMode==1
+                        ? h/2-65+i*34
+                        : startY+2;
+
+                    if (armorMode==1) {
+                        panel(
+                            g,bx,by,
+                            35,32
+                        );
+                    }
+
+                    if (stack.isEmpty()) continue;
+
+                    int max=stack.getMaxDamage();
+
+                    float ratio=max<=0
+                        ? 1
+                        : Math.max(
+                            0,
+                            Math.min(
+                                1,
+                                (max-stack.getDamageValue())
+                                /(float)max
+                            )
+                        );
+
+                    int percentage=
+                        Math.round(ratio*100);
+
+                    int color=ratio>0.65f
+                        ? 0xFF75FFAD
+                        : ratio>0.3f
+                        ? 0xFFFFD777
+                        : 0xFFFF657D;
+
+                    int area=armorMode==1
+                        ? 35
+                        : cell;
+
+                    int iconX=bx+(area-16)/2;
+
+                    g.renderItem(
+                        stack,iconX,by+1
+                    );
+
+                    int barWidth=area-6;
+
+                    rounded(
+                        g,bx+3,by+18,
+                        barWidth,2,1,
+                        0xFF30303B
+                    );
+
+                    rounded(
+                        g,bx+3,by+18,
+                        Math.round(barWidth*ratio),
+                        2,1,color
+                    );
+
+                    if (armorMode!=2) {
+                        String percent=
+                            percentage+"%";
+
+                        text(
+                            g,percent,
+                            bx+(area-width(percent))/2,
+                            by+21,
+                            color
+                        );
+                    }
+                }
+            }
+        }
+
+        '''
+)
+
+cel_save("NovaHud.java", hud)
+
+# ============================================================
+# CLEANUP AND VALIDATION
+# ============================================================
+
+for file in sorted(cjava.glob("*.java")):
+    source = file.read_text(encoding="utf-8")
+
+    if not source.strip():
+        raise RuntimeError(
+            "Empty source: " + str(file)
+        )
+
+    if source.count("{") != source.count("}"):
+        raise RuntimeError(
+            "Unbalanced Java braces: " + str(file)
+        )
+
+    print(
+        "[CELESTIAL]",
+        file.name,
+        len(source.splitlines()),
+        "lines"
+    )
+
+print("========================================")
+print("NOVA VISUALS 0.8.0 CELESTIAL")
+print("Custom cosmetic models generated")
+print("Angel / Demon / Crystal wings")
+print("Crown / China Hat / Crystal horns")
+print("Orbit / Heart / Galaxy")
+print("Updated Russian interface")
+print("Armor HUD with item icons")
+print("Ready for Gradle compilation")
+print("========================================")
