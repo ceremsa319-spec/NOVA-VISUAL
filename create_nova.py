@@ -7293,6 +7293,945 @@ int[] list=MODULES[category];
                 title=title.substring(
                     0,title.length()-1
                 );
+
+                # =====================================================
+# NOVA VISUALS 0.5.0 - AURORA UPDATE
+# Minecraft 1.21.11 Fabric
+# Russian localization + Glass UI + Particle tuning
+# =====================================================
+
+from pathlib import Path
+import json
+
+root = Path("NOVA-Visuals")
+java = root / "src/main/java/dev/nova"
+
+print("[NOVA] Installing Aurora 0.5.0")
+
+required = [
+    "NovaClient.java",
+    "NovaConfig.java",
+    "NovaScreen.java",
+    "NovaHud.java",
+    "NovaEffects.java",
+    "NovaRender.java"
+]
+
+for filename in required:
+    if not (java / filename).exists():
+        raise RuntimeError(
+            "Missing Eclipse file: " + filename
+        )
+
+
+def read_java(name):
+    return (java / name).read_text(
+        encoding="utf-8"
+    )
+
+
+def save_java(name, source):
+    (java / name).write_text(
+        source,
+        encoding="utf-8"
+    )
+    print("[AURORA] Updated " + name)
+
+
+# =====================================================
+# RUSSIAN LOCALIZATION
+# =====================================================
+
+translations = {
+
+    "Combat": "Бой",
+    "Movement": "Движение",
+    "Player": "Игрок",
+    "Render": "Графика",
+    "World": "Мир",
+    "Cosmetics": "Косметика",
+    "HUD": "Интерфейс",
+    "Themes": "Темы",
+    "Settings": "Настройки",
+
+    "Hit Particles": "Частицы удара",
+    "Target HUD": "Инфо о цели",
+    "Damage Tint": "Эффект урона",
+    "Hit Rings": "Кольца удара",
+    "Critical Stars": "Крит. звёзды",
+
+    "Jump Circles": "Круги прыжка",
+    "Trails": "Шлейф",
+    "Landing Effect": "Приземление",
+    "Sprint Particles": "Частицы бега",
+    "Footsteps": "Следы",
+    "Double Helix": "Спираль",
+
+    "Death Effect": "Эффект смерти",
+    "Healing Effect": "Лечение",
+    "Low HP Vignette": "Мало здоровья",
+    "Player Aura": "Аура игрока",
+
+    "Custom Crosshair": "Прицел",
+    "Screen Border": "Рамка экрана",
+    "Center Dot": "Точка прицела",
+    "Fireflies": "Светлячки",
+
+    "Ambient Stars": "Звёзды",
+    "Snow Dust": "Снег",
+    "Magic Sparks": "Искры",
+    "Ground Mist": "Дымка",
+
+    "Halo": "Нимб",
+    "Wings": "Крылья",
+    "Crown": "Корона",
+    "Orbit": "Орбита",
+    "Heart": "Сердце",
+    "Galaxy": "Галактика",
+
+    "Watermark": "Логотип",
+    "ArrayList": "Список функций",
+    "Keystrokes": "Клавиши",
+    "Coordinates": "Координаты",
+    "Armor HUD": "Броня",
+    "Potion HUD": "Эффекты",
+    "Speedometer": "Скорость",
+    "Clock": "Часы",
+    "Health HUD": "Здоровье",
+
+    "Client Color": "Цвет клиента",
+    "Visuals Color": "Цвет визуалов",
+    "HUD Color": "Цвет интерфейса",
+    "Particles Color": "Цвет частиц",
+
+    "Enabled": "Включено",
+    "Custom Color": "Свой цвет",
+    "Choose Color": "Выбрать цвет",
+    "Style": "Стиль",
+
+    "Reset Feature": "Сбросить параметры",
+    "Reset All Settings": "Сбросить настройки",
+
+    "Rainbow": "Радуга",
+    "Preset Themes": "Готовые темы",
+
+    "Snow": "Снег",
+    "Ocean": "Океан",
+    "Pink": "Сакура",
+
+    "Dark": "Тёмный",
+    "Glass": "Стекло",
+    "Tinted": "Цветной",
+
+    "Full": "Полный",
+    "Edges": "Края",
+    "Wide Edges": "Широкие",
+
+    "Close": "Близко",
+    "Normal": "Обычный",
+    "Wide": "Широкий",
+
+    "Classic": "Классика",
+    "Soft": "Мягкий",
+    "Alternative": "Особый",
+
+    "Fine": "Тонкий",
+    "Bold": "Крупный",
+
+    "Duration (seconds)": "Время (сек)",
+    "Intensity": "Интенсивность",
+    "Radius": "Радиус",
+    "Size": "Размер",
+    "Thickness": "Толщина",
+    "Position X": "Положение X",
+    "Position Y": "Положение Y",
+    "Line Spacing": "Интервал",
+    "Amount": "Количество",
+
+    "RMB: Configure": "ПКМ: настройки",
+    "< Back": "< Назад",
+
+    "COLOR PICKER": "ПАЛИТРА",
+    "Auto Save: ON": "Автосохранение: ВКЛ",
+    "Menu: Right Shift": "Меню: правый Shift",
+
+    "Changes saved automatically":
+        "Настройки сохраняются",
+
+    "Potions": "Эффекты"
+}
+
+for filename in [
+    "NovaConfig.java",
+    "NovaScreen.java",
+    "NovaHud.java"
+]:
+
+    code = read_java(filename)
+
+    for english, russian in translations.items():
+
+        code = code.replace(
+            '"' + english + '"',
+            '"' + russian + '"'
+        )
+
+    save_java(filename, code)
+
+
+# =====================================================
+# MODERN GLASS RENDERER
+# =====================================================
+
+save_java("NovaRender.java", r"""
+package dev.nova;
+
+import net.minecraft.client.gui.GuiGraphics;
+
+public final class NovaRender {
+
+    public static void rounded(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int radius,
+        int color
+    ) {
+
+        if (w <= 0 || h <= 0) return;
+
+        int r = Math.min(
+            radius,
+            Math.min(w / 2, h / 2)
+        );
+
+        if (r <= 0) {
+            g.fill(x,y,x+w,y+h,color);
+            return;
+        }
+
+        if (h > r * 2) {
+
+            g.fill(
+                x,y+r,
+                x+w,y+h-r,
+                color
+            );
+        }
+
+        for (int i = 0; i < r; i++) {
+
+            double dy = r-i-0.5;
+
+            int inset = (int)Math.round(
+                r-Math.sqrt(
+                    Math.max(0,r*r-dy*dy)
+                )
+            );
+
+            g.fill(
+                x+inset,y+i,
+                x+w-inset,y+i+1,
+                color
+            );
+
+            g.fill(
+                x+inset,y+h-i-1,
+                x+w-inset,y+h-i,
+                color
+            );
+        }
+    }
+
+    public static void glow(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int color
+    ) {
+
+        for (int i = 4; i > 0; i--) {
+
+            int a = 5+(4-i)*4;
+
+            rounded(
+                g,
+                x-i,
+                y-i,
+                w+i*2,
+                h+i*2,
+                5+i,
+                (a<<24)|(color&0xFFFFFF)
+            );
+        }
+    }
+
+    public static void panel(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h
+    ) {
+
+        rounded(
+            g,x-3,y-2,
+            w+6,h+6,
+            9,0x23000000
+        );
+
+        rounded(
+            g,x-1,y,
+            w+2,h+2,
+            8,0x35000000
+        );
+
+        rounded(
+            g,x,y,
+            w,h,
+            7,0x55FFFFFF
+        );
+
+        rounded(
+            g,x+1,y+1,
+            w-2,h-2,
+            6,0xE60C0D13
+        );
+
+        if (w > 16) {
+
+            g.fill(
+                x+8,y+1,
+                x+w-8,y+2,
+                0x14FFFFFF
+            );
+        }
+    }
+
+    public static void logo(
+        GuiGraphics g,
+        int x,
+        int y,
+        int color
+    ) {
+
+        for (int i = -5; i <= 5; i++) {
+
+            double progress =
+                1-Math.abs(i)/5.0;
+
+            int length = Math.max(
+                1,
+                (int)Math.round(
+                    5*progress*progress
+                )
+            );
+
+            g.fill(
+                x-length,y+i,
+                x+length+1,y+i+1,
+                color
+            );
+        }
+
+        g.fill(
+            x-1,y-1,
+            x+2,y+2,
+            0xFFFFFFFF
+        );
+    }
+}
+""".strip()+"\n")
+
+
+# =====================================================
+# AURORA CLICKGUI
+# =====================================================
+
+screen = read_java("NovaScreen.java")
+
+screen = screen.replace(
+    "ECLIPSE",
+    "AURORA"
+)
+
+screen = screen.replace(
+    "v0.4.0",
+    "v0.5.0"
+)
+
+screen = screen.replace(
+    "NOVA Universe",
+    "NOVA Aurora"
+)
+
+screen = screen.replace(
+    '"Rainbow Speed: "',
+    '"Скорость RGB: "'
+)
+
+screen = screen.replace(
+    '"Opacity: "',
+    '"Прозрачность: "'
+)
+
+screen = screen.replace(
+    '"Particles: "',
+    '"Лимит частиц: "'
+)
+
+screen = screen.replace(
+    '" / tick"',
+    '" / тик"'
+)
+
+screen = screen.replace(
+    "0xFF1B1B21",
+    "0xB91B1C24"
+)
+
+screen = screen.replace(
+    "0xFF1A1A21",
+    "0xB91C1D25"
+)
+
+screen = screen.replace(
+    "0xFF17171C",
+    "0xA81A1B23"
+)
+
+screen = screen.replace(
+    "0xFF151519",
+    "0xA614151C"
+)
+
+screen = screen.replace(
+    "0xFF25252C",
+    "0xC22B2C38"
+)
+
+screen = screen.replace(
+    "0xFF101014",
+    "0xFF0B0C12"
+)
+
+screen = screen.replace(
+    "0x65000000",
+    "0x45000000"
+)
+
+screen = screen.replace(
+    "0xFFA0A0AC",
+    "0xFFB7B8C5"
+)
+
+screen = screen.replace(
+    "/ 230.0",
+    "/ 280.0"
+)
+
+screen = screen.replace(
+    "1000000000f*15f",
+    "1000000000f*11f"
+)
+
+screen = screen.replace(
+    "25*hover[id]",
+    "42*hover[id]"
+)
+
+screen = screen.replace(
+    "24*hover[id]",
+    "40*hover[id]"
+)
+
+screen = screen.replace(
+    "alpha(accent,35)",
+    "alpha(accent,44)"
+)
+
+# Improve panel border and glow
+
+marker = """int backgroundAlpha =
+            opacity * 255 / 100;"""
+
+if marker in screen:
+
+    screen = screen.replace(
+        marker,
+        marker + r"""
+
+        NovaRender.glow(
+            g,
+            x-1,y-1,
+            316,228,
+            accent
+        );
+""",
+        1
+    )
+
+# Improve selected category indicator
+
+screen = screen.replace(
+    """box(
+                    g,x+7,cy+3,
+                    2,12,
+                    accent
+                );""",
+    """NovaRender.glow(
+                    g,x+7,cy+4,
+                    2,10,accent
+                );
+
+                box(
+                    g,x+7,cy+3,
+                    2,12,
+                    accent
+                );"""
+)
+
+# Update color themes
+
+screen = screen.replace(
+    "0x49B9FF",
+    "0x63CCFF"
+)
+
+screen = screen.replace(
+    "0xFF65C5",
+    "0xFF89BF"
+)
+
+save_java("NovaScreen.java", screen)
+
+
+# =====================================================
+# HUD IMPROVEMENTS
+# =====================================================
+
+hud = read_java("NovaHud.java")
+
+hud = hud.replace(
+    '" ms"',
+    '" мс"'
+)
+
+hud = hud.replace(
+    '"-- ms"',
+    '"-- мс"'
+)
+
+hud = hud.replace(
+    '"%.2f BPS"',
+    '"%.2f б/с"'
+)
+
+hud = hud.replace(
+    '"%.1f HP"',
+    '"%.1f HP"'
+)
+
+hud = hud.replace(
+    "0xD0101014",
+    "0xB80C0D14"
+)
+
+hud = hud.replace(
+    "0x55101014",
+    "0x750C0D14"
+)
+
+# Replace simple rectangular HUD panels
+
+old_label = """g.fill(
+            x, y,
+            x + width, y + 17,
+            panelColor(id)
+        );
+
+        g.fill(
+            x, y,
+            x + 2, y + 17,
+            fx(id, 0)
+        );"""
+
+new_label = """NovaRender.rounded(
+            g,
+            x,y,
+            width,17,
+            5,panelColor(id)
+        );
+
+        NovaRender.rounded(
+            g,
+            x+2,y+4,
+            2,9,
+            1,fx(id,0)
+        );"""
+
+hud = hud.replace(
+    old_label,
+    new_label
+)
+
+# Rounded keystrokes
+
+old_keys = """g.fill(
+            x,y,x+18,y+18,
+            pressed ? c : panelColor(31)
+        );"""
+
+new_keys = """if (pressed) {
+
+            NovaRender.glow(
+                g,x,y,
+                18,18,c
+            );
+        }
+
+        NovaRender.rounded(
+            g,x,y,
+            18,18,5,
+            pressed ? c : panelColor(31)
+        );"""
+
+hud = hud.replace(
+    old_keys,
+    new_keys
+)
+
+# Smoother target health transition
+
+hud = hud.replace(
+    "Math.exp(-12f*dt)",
+    "Math.exp(-8f*dt)"
+)
+
+# Avoid overlap between clock and watermark
+
+hud = hud.replace(
+    """w / 2 - 22,
+                3 + strength[36]""",
+    """w / 2 - 22,
+                (enabled[29] ? 29 : 3)
+                    + strength[36]"""
+)
+
+# Avoid overlap between potion HUD and ArrayList
+
+hud = hud.replace(
+    "int x=w-panelWidth-7;",
+    """int x=enabled[30]
+                ? 7
+                : w-panelWidth-7;"""
+)
+
+hud = hud.replace(
+    "int y=25+strength[34]*3;",
+    """int y=enabled[30]
+                ? 90+strength[34]*3
+                : 25+strength[34]*3;"""
+)
+
+save_java("NovaHud.java", hud)
+
+
+# =====================================================
+# CLEANER PARTICLE EFFECTS
+# =====================================================
+
+effects = read_java("NovaEffects.java")
+
+# Reduce oversized default dust particles
+
+effects = effects.replace(
+    "case 1 -> 0.6f;",
+    "case 1 -> 0.48f;"
+)
+
+effects = effects.replace(
+    "case 2 -> 1.45f;",
+    "case 2 -> 1.2f;"
+)
+
+effects = effects.replace(
+    "default -> 1f;",
+    "default -> 0.82f;"
+)
+
+effects = effects.replace(
+    "0, 0.005, 0",
+    "0, 0.001, 0"
+)
+
+# Smoother trail
+
+effects = effects.replace(
+    "1 + strength[6] / 2",
+    "1 + strength[6] / 4"
+)
+
+effects = effects.replace(
+    "R.nextGaussian() * 0.1,",
+    "R.nextGaussian() * 0.045,"
+)
+
+effects = effects.replace(
+    "y + 0.12,",
+    "y + 0.07,"
+)
+
+# Adjust jump and landing waves
+
+wave_start = effects.index(
+    "if (w.age % 2 == 0)"
+)
+
+wave_end = effects.index(
+    "w.age++;",
+    wave_start
+)
+
+effects = (
+    effects[:wave_start]
+    + r"""
+if (
+                w.age == 0
+                || w.age == 5
+                || w.age == 10
+            ) {
+
+                double progress =
+                    w.age / 10.0;
+
+                double eased =
+                    1-Math.pow(
+                        1-progress,2
+                    );
+
+                double radius =
+                    0.25
+                    + eased
+                    * (
+                        0.35
+                        + strength[w.id]
+                        * 0.17
+                    );
+
+                int count =
+                    28+strength[w.id]*2;
+
+                for (
+                    int i=0;
+                    i<count;
+                    i++
+                ) {
+
+                    double a =
+                        i*TAU/count
+                        + w.age*0.04;
+
+                    dust(
+                        w.id,
+                        w.x+Math.cos(a)*radius,
+                        w.y+0.025,
+                        w.z+Math.sin(a)*radius,
+                        i*360/count,
+                        0.55f
+                    );
+                }
+            }
+
+            """
+    + effects[wave_end:]
+)
+
+# New particle burst shape
+
+burst_start = effects.index(
+    "public static void burst("
+)
+
+burst_end = effects.index(
+    "public static void star(",
+    burst_start
+)
+
+effects = (
+    effects[:burst_start]
+    + r"""
+public static void burst(
+        int id,
+        double x,
+        double y,
+        double z,
+        int count
+    ) {
+
+        for (int i=0;i<count;i++) {
+
+            double angle =
+                R.nextDouble()*TAU;
+
+            double vertical =
+                R.nextDouble()*2-1;
+
+            double radius =
+                0.18+R.nextDouble()*0.48;
+
+            double horizontal =
+                Math.sqrt(
+                    1-vertical*vertical
+                );
+
+            double dx =
+                Math.cos(angle)*horizontal;
+
+            double dz =
+                Math.sin(angle)*horizontal;
+
+            float size =
+                0.45f+R.nextFloat()*0.5f;
+
+            dust(
+                id,
+                x+dx*radius,
+                y+vertical*radius,
+                z+dz*radius,
+                R.nextInt(360),
+                size
+            );
+        }
+    }
+
+    """
+    + effects[burst_end:]
+)
+
+# Reduce ambient clutter
+
+effects = effects.replace(
+    "int amount = 1 + strength[id] / 4;",
+    """if (
+                t % 2 != 0
+                && strength[id] < 7
+            ) continue;
+
+            int amount =
+                1 + strength[id] / 5;"""
+)
+
+save_java("NovaEffects.java", effects)
+
+
+# =====================================================
+# NEW DEFAULT COLOR PRESETS
+# =====================================================
+
+config = read_java("NovaConfig.java")
+
+config = config.replace(
+    "0xFF4141",
+    "0xFF5266"
+)
+
+config = config.replace(
+    "0xFF8A32",
+    "0xFF9955"
+)
+
+config = config.replace(
+    "0xFFDA44",
+    "0xFFE483"
+)
+
+config = config.replace(
+    "0x55F58A",
+    "0x65F7B3"
+)
+
+config = config.replace(
+    "0x45F4FF",
+    "0x68E9FF"
+)
+
+config = config.replace(
+    "0x4784FF",
+    "0x719CFF"
+)
+
+config = config.replace(
+    "0xA755FF",
+    "0xAF87FF"
+)
+
+config = config.replace(
+    "0xFF62C5",
+    "0xFF8BCB"
+)
+
+save_java("NovaConfig.java", config)
+
+
+# =====================================================
+# VERSION UPDATE
+# =====================================================
+
+metadata_file = (
+    root
+    / "src/main/resources/fabric.mod.json"
+)
+
+metadata = json.loads(
+    metadata_file.read_text(
+        encoding="utf-8"
+    )
+)
+
+metadata["version"] = "0.5.0"
+
+metadata["name"] = "NOVA Visuals"
+
+metadata["description"] = (
+    "NOVA Aurora - Russian GUI, glass style, "
+    "custom HUD and visual effects."
+)
+
+metadata_file.write_text(
+    json.dumps(
+        metadata,
+        indent=4,
+        ensure_ascii=False
+    ),
+    encoding="utf-8"
+)
+
+client = read_java("NovaClient.java")
+
+client = client.replace(
+    "Universe 0.3.0 loaded",
+    "AURORA 0.5.0 loaded"
+)
+
+save_java("NovaClient.java", client)
+
+print("")
+print("======================================")
+print("         NOVA AURORA 0.5.0")
+print("======================================")
+print("Russian localization: generated")
+print("Glass panels: generated")
+print("Rounded HUD: generated")
+print("Neon accents: generated")
+print("Particle tuning: generated")
+print("Color presets: generated")
+print("======================================")
+print("Ready for compilation")
             }
 
             text(
