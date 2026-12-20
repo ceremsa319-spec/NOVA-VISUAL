@@ -3482,3 +3482,3064 @@ print("Categories: 8")
 print("Features: 16")
 print("Project generated successfully!")
 print("===================================")
+
+
+# =========================================================
+# NOVA VISUALS 0.3.0 - UNIVERSE UPDATE
+# MINECRAFT 1.21.11 FABRIC
+# APPEND TO THE END OF create_nova.py
+# =========================================================
+
+from pathlib import Path
+import json
+
+root = Path("NOVA-Visuals")
+
+print("[NOVA] Installing Universe Update 0.3.0")
+
+
+def nova_write(path, content):
+    file = root / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(
+        content.strip() + "\n",
+        encoding="utf-8"
+    )
+    print("[NOVA]", path)
+
+
+# Remove obsolete generated settings class
+
+old_style = root / "src/main/java/dev/nova/NovaStyle.java"
+
+if old_style.exists():
+    old_style.unlink()
+
+
+# =========================================================
+# CONFIGURATION
+# =========================================================
+
+nova_write("src/main/java/dev/nova/NovaConfig.java", r"""
+package dev.nova;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.awt.Color;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+public final class NovaConfig {
+
+    public static final String[] CATEGORIES = {
+        "Combat",
+        "Movement",
+        "Player",
+        "Render",
+        "World",
+        "Cosmetics",
+        "HUD",
+        "Themes",
+        "Settings"
+    };
+
+    public static final String[] NAMES = {
+        "Hit Particles",
+        "Target HUD",
+        "Damage Tint",
+        "Hit Rings",
+        "Critical Stars",
+
+        "Jump Circles",
+        "Trails",
+        "Landing Effect",
+        "Sprint Particles",
+        "Footsteps",
+        "Double Helix",
+
+        "Death Effect",
+        "Healing Effect",
+        "Low HP Vignette",
+        "Player Aura",
+
+        "Custom Crosshair",
+        "Screen Border",
+        "Center Dot",
+        "Fireflies",
+
+        "Ambient Stars",
+        "Snow Dust",
+        "Magic Sparks",
+        "Ground Mist",
+
+        "Halo",
+        "Wings",
+        "Crown",
+        "Orbit",
+        "Heart",
+        "Galaxy",
+
+        "Watermark",
+        "ArrayList",
+        "Keystrokes",
+        "Coordinates",
+        "Armor HUD",
+        "Potion HUD",
+        "Speedometer",
+        "Clock",
+        "Health HUD"
+    };
+
+    public static final int[][] MODULES = {
+        {0,1,2,3,4},
+        {5,6,7,8,9,10},
+        {11,12,13,14},
+        {15,16,17,18},
+        {19,20,21,22},
+        {23,24,25,26,27,28},
+        {29,30,31,32,33,34,35,36,37},
+        {},
+        {}
+    };
+
+    public static final String[] GROUP_NAMES = {
+        "Client Color",
+        "Visuals Color",
+        "HUD Color",
+        "Particles Color"
+    };
+
+    public static final int[] PRESETS = {
+        0xFFFFFF,
+        0xAAAAAA,
+        0xFF4141,
+        0xFF8A32,
+        0xFFDA44,
+        0x55F58A,
+        0x45F4FF,
+        0x4784FF,
+        0xA755FF,
+        0xFF62C5
+    };
+
+    public static final int COUNT = NAMES.length;
+
+    public static final boolean[] enabled =
+        new boolean[COUNT];
+
+    public static final boolean[] custom =
+        new boolean[COUNT];
+
+    public static final int[] strength =
+        new int[COUNT];
+
+    public static final int[] colors =
+        new int[COUNT + 4];
+
+    public static final boolean[] rainbow =
+        new boolean[COUNT + 4];
+
+    public static final int[] mode =
+        new int[COUNT];
+
+    public static int rgbSpeed = 4;
+    public static int opacity = 95;
+    public static int particleBudget = 90;
+
+    private static final Path FILE =
+        FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("nova-universe.properties");
+
+    public static void defaults() {
+
+        for (int i = 0; i < COUNT; i++) {
+            enabled[i] = false;
+            custom[i] = false;
+            strength[i] = 5;
+            mode[i] = 0;
+        }
+
+        int[] active = {
+            0,1,2,5,6,7,11,12,15,
+            18,29,31,32,33,34,35
+        };
+
+        for (int id : active) {
+            enabled[id] = true;
+        }
+
+        for (int i = 0; i < colors.length; i++) {
+            colors[i] = 0xFFFFFF;
+            rainbow[i] = false;
+        }
+
+        rgbSpeed = 4;
+        opacity = 95;
+        particleBudget = 90;
+    }
+
+    public static int group(int id) {
+
+        if (
+            id == 1
+            || id >= 29
+            || id == 15
+            || id == 16
+            || id == 17
+        ) return 2;
+
+        if (
+            id == 0
+            || id == 2
+            || id == 3
+            || id == 4
+            || id == 11
+            || id == 12
+            || id == 18
+            || (id >= 19 && id <= 22)
+        ) return 3;
+
+        return 1;
+    }
+
+    public static int source(int id) {
+        return custom[id]
+            ? id + 4
+            : group(id);
+    }
+
+    public static int color(int index, int offset) {
+
+        if (rainbow[index]) {
+
+            float hue = (
+                System.currentTimeMillis()
+                % 60000L
+            ) * rgbSpeed / 15000f;
+
+            hue += offset / 360f;
+
+            return Color.HSBtoRGB(
+                hue % 1f,
+                0.78f,
+                1f
+            );
+        }
+
+        return 0xFF000000 | colors[index];
+    }
+
+    public static int fx(int id, int offset) {
+        return color(source(id), offset);
+    }
+
+    public static int ui(int offset) {
+        return color(0, offset);
+    }
+
+    public static int alpha(int c, int a) {
+
+        return (
+            Math.clamp(a, 0, 255) << 24
+        ) | (c & 0xFFFFFF);
+    }
+
+    public static int contrast(int c) {
+
+        int r = (c >> 16) & 255;
+        int g = (c >> 8) & 255;
+        int b = c & 255;
+
+        return r * 299 + g * 587 + b * 114
+            > 140000
+            ? 0xFF101014
+            : 0xFFFFFFFF;
+    }
+
+    private static int read(
+        Properties p,
+        String key,
+        int fallback
+    ) {
+
+        try {
+
+            return Integer.parseInt(
+                p.getProperty(
+                    key,
+                    Integer.toString(fallback)
+                )
+            );
+
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    public static void load() {
+
+        defaults();
+
+        if (!Files.exists(FILE)) return;
+
+        Properties p = new Properties();
+
+        try (var in = Files.newInputStream(FILE)) {
+
+            p.load(in);
+
+            for (int i = 0; i < COUNT; i++) {
+
+                enabled[i] = Boolean.parseBoolean(
+                    p.getProperty(
+                        "enabled." + i,
+                        Boolean.toString(enabled[i])
+                    )
+                );
+
+                custom[i] = Boolean.parseBoolean(
+                    p.getProperty(
+                        "custom." + i,
+                        "false"
+                    )
+                );
+
+                strength[i] = Math.clamp(
+                    read(p, "power." + i, 5),
+                    1, 10
+                );
+
+                mode[i] = Math.clamp(
+                    read(p, "mode." + i, 0),
+                    0, 2
+                );
+            }
+
+            for (int i = 0; i < colors.length; i++) {
+
+                colors[i] =
+                    read(p, "color." + i, 0xFFFFFF)
+                    & 0xFFFFFF;
+
+                rainbow[i] = Boolean.parseBoolean(
+                    p.getProperty(
+                        "rainbow." + i,
+                        "false"
+                    )
+                );
+            }
+
+            rgbSpeed = Math.clamp(
+                read(p, "rgbSpeed", 4), 1, 10
+            );
+
+            opacity = Math.clamp(
+                read(p, "opacity", 95), 40, 100
+            );
+
+            particleBudget = Math.clamp(
+                read(p, "budget", 90), 20, 200
+            );
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static void save() {
+
+        Properties p = new Properties();
+
+        for (int i = 0; i < COUNT; i++) {
+
+            p.setProperty(
+                "enabled." + i,
+                Boolean.toString(enabled[i])
+            );
+
+            p.setProperty(
+                "custom." + i,
+                Boolean.toString(custom[i])
+            );
+
+            p.setProperty(
+                "power." + i,
+                Integer.toString(strength[i])
+            );
+
+            p.setProperty(
+                "mode." + i,
+                Integer.toString(mode[i])
+            );
+        }
+
+        for (int i = 0; i < colors.length; i++) {
+
+            p.setProperty(
+                "color." + i,
+                Integer.toString(colors[i])
+            );
+
+            p.setProperty(
+                "rainbow." + i,
+                Boolean.toString(rainbow[i])
+            );
+        }
+
+        p.setProperty(
+            "rgbSpeed",
+            Integer.toString(rgbSpeed)
+        );
+
+        p.setProperty(
+            "opacity",
+            Integer.toString(opacity)
+        );
+
+        p.setProperty(
+            "budget",
+            Integer.toString(particleBudget)
+        );
+
+        try {
+
+            Files.createDirectories(FILE.getParent());
+
+            try (var out = Files.newOutputStream(FILE)) {
+                p.store(out, "NOVA Visuals Universe");
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+""")
+
+
+# =========================================================
+# MAIN CLIENT
+# =========================================================
+
+nova_write("src/main/java/dev/nova/NovaClient.java", r"""
+package dev.nova;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+
+import org.lwjgl.glfw.GLFW;
+
+import static dev.nova.NovaConfig.*;
+
+public class NovaClient implements ClientModInitializer {
+
+    public static LivingEntity target;
+
+    public static long targetTime;
+
+    private boolean shift;
+
+    private boolean ground;
+
+    private boolean dead;
+
+    private float previousHealth;
+
+    private Object previousPlayer;
+
+    @Override
+    public void onInitializeClient() {
+
+        NovaConfig.load();
+
+        ClientTickEvents.END_CLIENT_TICK.register(
+            this::tick
+        );
+
+        HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath(
+                "novavisuals",
+                "universe"
+            ),
+            (g, delta) -> NovaHud.render(g)
+        );
+
+        AttackEntityCallback.EVENT.register(
+            (player, world, hand, entity, hit) -> {
+
+                Minecraft mc =
+                    Minecraft.getInstance();
+
+                if (
+                    player != mc.player
+                    || world != mc.level
+                ) return InteractionResult.PASS;
+
+                if (entity instanceof LivingEntity living) {
+
+                    target = living;
+
+                    targetTime =
+                        System.currentTimeMillis();
+
+                    double x = living.getX();
+                    double y = living.getY() + 1;
+                    double z = living.getZ();
+
+                    if (enabled[0]) {
+
+                        NovaEffects.burst(
+                            0, x, y, z,
+                            strength[0] * 5
+                        );
+                    }
+
+                    if (enabled[3]) {
+
+                        NovaEffects.ring(
+                            3, x, y, z,
+                            0.25 + strength[3] * 0.1,
+                            28
+                        );
+                    }
+
+                    if (
+                        enabled[4]
+                        && !player.onGround()
+                        && player.getDeltaMovement().y < 0
+                    ) {
+
+                        NovaEffects.star(
+                            4, x, y, z
+                        );
+                    }
+                }
+
+                return InteractionResult.PASS;
+            }
+        );
+
+        System.out.println(
+            "[NOVA] Universe 0.3.0 loaded"
+        );
+    }
+
+    private void tick(Minecraft mc) {
+
+        if (mc.player == null || mc.level == null) {
+
+            previousPlayer = null;
+            target = null;
+
+            NovaEffects.clear();
+
+            return;
+        }
+
+        boolean pressed =
+            GLFW.glfwGetKey(
+                mc.getWindow().handle(),
+                GLFW.GLFW_KEY_RIGHT_SHIFT
+            ) == GLFW.GLFW_PRESS;
+
+        if (pressed && !shift) {
+
+            if (mc.screen == null) {
+
+                mc.setScreen(new NovaScreen());
+
+            } else if (mc.screen instanceof NovaScreen) {
+
+                save();
+                mc.setScreen(null);
+            }
+        }
+
+        shift = pressed;
+
+        var p = mc.player;
+
+        if (previousPlayer != p) {
+
+            previousPlayer = p;
+
+            previousHealth = p.getHealth();
+
+            ground = p.onGround();
+
+            dead = p.isDeadOrDying();
+
+            target = null;
+
+            NovaEffects.clear();
+        }
+
+        if (mc.isPaused()) return;
+
+        NovaEffects.beginTick();
+
+        if (
+            enabled[5]
+            && ground
+            && !p.onGround()
+            && p.getDeltaMovement().y > 0.1
+        ) {
+
+            NovaEffects.wave(
+                5,
+                p.getX(),
+                p.getY() - 0.1,
+                p.getZ()
+            );
+        }
+
+        if (
+            enabled[7]
+            && !ground
+            && p.onGround()
+        ) {
+
+            NovaEffects.wave(
+                7,
+                p.getX(),
+                p.getY() + 0.05,
+                p.getZ()
+            );
+        }
+
+        if (
+            enabled[11]
+            && !dead
+            && p.isDeadOrDying()
+        ) {
+
+            NovaEffects.burst(
+                11,
+                p.getX(),
+                p.getY() + 1,
+                p.getZ(),
+                strength[11] * 10
+            );
+        }
+
+        if (
+            enabled[12]
+            && p.getHealth() > previousHealth
+        ) {
+
+            NovaEffects.burst(
+                12,
+                p.getX(),
+                p.getY() + 1,
+                p.getZ(),
+                strength[12] * 3
+            );
+        }
+
+        NovaEffects.tick(mc);
+
+        previousHealth = p.getHealth();
+
+        ground = p.onGround();
+
+        dead = p.isDeadOrDying();
+    }
+}
+""")
+
+
+# =========================================================
+# PARTICLES AND COSMETICS
+# =========================================================
+
+nova_write("src/main/java/dev/nova/NovaEffects.java", r"""
+package dev.nova;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.DustParticleOptions;
+
+import java.util.ArrayList;
+import java.util.Random;
+
+import static dev.nova.NovaConfig.*;
+
+public final class NovaEffects {
+
+    private static final Random R = new Random();
+
+    private static final double TAU =
+        Math.PI * 2;
+
+    private static int used;
+
+    private static final ArrayList<Wave> waves =
+        new ArrayList<>();
+
+    private static class Wave {
+
+        int id;
+        int age;
+
+        double x;
+        double y;
+        double z;
+
+        Wave(int id, double x, double y, double z) {
+
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
+
+    public static void clear() {
+        waves.clear();
+        used = 0;
+    }
+
+    public static void beginTick() {
+        used = 0;
+    }
+
+    public static void wave(
+        int id,
+        double x,
+        double y,
+        double z
+    ) {
+
+        if (waves.size() >= 6) {
+            waves.remove(0);
+        }
+
+        waves.add(new Wave(id, x, y, z));
+    }
+
+    private static void dust(
+        int id,
+        double x,
+        double y,
+        double z,
+        int offset,
+        float size
+    ) {
+
+        if (used >= particleBudget) return;
+
+        var level = Minecraft.getInstance().level;
+
+        if (level == null) return;
+
+        used++;
+
+        float scale = switch (mode[id]) {
+            case 1 -> 0.6f;
+            case 2 -> 1.45f;
+            default -> 1f;
+        };
+
+        level.addParticle(
+            new DustParticleOptions(
+                fx(id, offset) & 0xFFFFFF,
+                Math.clamp(
+                    size * scale,
+                    0.15f,
+                    3f
+                )
+            ),
+            x, y, z,
+            0, 0.005, 0
+        );
+    }
+
+    public static void ring(
+        int id,
+        double x,
+        double y,
+        double z,
+        double radius,
+        int count
+    ) {
+
+        for (int i = 0; i < count; i++) {
+
+            double a = i * TAU / count;
+
+            dust(
+                id,
+                x + Math.cos(a) * radius,
+                y,
+                z + Math.sin(a) * radius,
+                i * 360 / count,
+                0.75f
+            );
+        }
+    }
+
+    public static void burst(
+        int id,
+        double x,
+        double y,
+        double z,
+        int count
+    ) {
+
+        for (int i = 0; i < count; i++) {
+
+            dust(
+                id,
+                x + R.nextGaussian() * 0.38,
+                y + R.nextGaussian() * 0.43,
+                z + R.nextGaussian() * 0.38,
+                R.nextInt(360),
+                0.9f
+            );
+        }
+    }
+
+    public static void star(
+        int id,
+        double x,
+        double y,
+        double z
+    ) {
+
+        for (int i = 0; i < 40; i++) {
+
+            double a = i * TAU / 40;
+
+            double radius =
+                (0.4 + strength[id] * 0.05)
+                * (0.65 + 0.35 * Math.cos(a * 5));
+
+            dust(
+                id,
+                x + Math.cos(a) * radius,
+                y + Math.sin(a) * radius,
+                z,
+                i * 9,
+                0.85f
+            );
+        }
+    }
+
+    public static void tick(Minecraft mc) {
+
+        var p = mc.player;
+
+        if (p == null) return;
+
+        double x = p.getX();
+        double y = p.getY();
+        double z = p.getZ();
+
+        int t = p.tickCount;
+
+        double time = t * 0.12;
+
+        boolean moving =
+            p.getDeltaMovement()
+                .horizontalDistanceSqr() > 0.001;
+
+        var iterator = waves.iterator();
+
+        while (iterator.hasNext()) {
+
+            Wave w = iterator.next();
+
+            if (
+                !enabled[w.id]
+                || w.age > 12
+            ) {
+                iterator.remove();
+                continue;
+            }
+
+            if (w.age % 2 == 0) {
+
+                double progress =
+                    w.age / 12.0;
+
+                double radius =
+                    0.15
+                    + progress
+                    * (0.5 + strength[w.id] * 0.18);
+
+                ring(
+                    w.id,
+                    w.x,
+                    w.y,
+                    w.z,
+                    radius,
+                    24
+                );
+            }
+
+            w.age++;
+        }
+
+        // TRAILS
+
+        if (enabled[6] && moving) {
+
+            for (
+                int i = 0;
+                i < 1 + strength[6] / 2;
+                i++
+            ) {
+
+                dust(
+                    6,
+                    x + R.nextGaussian() * 0.1,
+                    y + 0.12,
+                    z + R.nextGaussian() * 0.1,
+                    t * 5 + i * 15,
+                    0.8f
+                );
+            }
+        }
+
+        // SPRINT PARTICLES
+
+        if (enabled[8] && p.isSprinting() && moving) {
+
+            for (
+                int i = 0;
+                i < 1 + strength[8] / 3;
+                i++
+            ) {
+
+                dust(
+                    8,
+                    x + R.nextGaussian() * 0.3,
+                    y + R.nextDouble() * 0.35,
+                    z + R.nextGaussian() * 0.3,
+                    i * 50,
+                    0.7f
+                );
+            }
+        }
+
+        // FOOTSTEPS
+
+        if (
+            enabled[9]
+            && moving
+            && p.onGround()
+            && t % 5 == 0
+        ) {
+
+            double yaw =
+                Math.toRadians(p.getYRot());
+
+            double side =
+                (t / 5) % 2 == 0 ? 0.15 : -0.15;
+
+            ring(
+                9,
+                x + Math.cos(yaw) * side,
+                y + 0.04,
+                z + Math.sin(yaw) * side,
+                0.04 + strength[9] * 0.012,
+                8
+            );
+        }
+
+        // DOUBLE HELIX
+
+        if (enabled[10]) {
+
+            for (int i = 0; i < 2; i++) {
+
+                double a = time * 2 + i * Math.PI;
+
+                double radius =
+                    0.2 + strength[10] * 0.065;
+
+                dust(
+                    10,
+                    x + Math.cos(a) * radius,
+                    y + (t % 30) / 16.0,
+                    z + Math.sin(a) * radius,
+                    i * 180,
+                    0.8f
+                );
+            }
+        }
+
+        // PLAYER AURA
+
+        if (enabled[14] && t % 2 == 0) {
+
+            for (
+                int i = 0;
+                i < strength[14];
+                i++
+            ) {
+
+                double a = R.nextDouble() * TAU;
+
+                dust(
+                    14,
+                    x + Math.cos(a) * 0.65,
+                    y + R.nextDouble() * 1.9,
+                    z + Math.sin(a) * 0.65,
+                    i * 35,
+                    0.6f
+                );
+            }
+        }
+
+        // AMBIENT WORLD EFFECTS
+
+        for (int id = 18; id <= 22; id++) {
+
+            if (!enabled[id]) continue;
+
+            int amount = 1 + strength[id] / 4;
+
+            for (int i = 0; i < amount; i++) {
+
+                double a = R.nextDouble() * TAU;
+
+                double distance =
+                    1.5 + R.nextDouble() * 5;
+
+                double height = switch (id) {
+                    case 18 -> R.nextDouble() * 2.8;
+                    case 19 -> 2 + R.nextDouble() * 4;
+                    case 20 -> 1 + R.nextDouble() * 4;
+                    case 21 -> R.nextDouble() * 1.8;
+                    default -> R.nextDouble() * 0.35;
+                };
+
+                float size = switch (id) {
+                    case 18 -> 0.65f;
+                    case 19 -> 0.4f;
+                    case 20 -> 0.8f;
+                    case 21 -> 1.0f;
+                    default -> 1.3f;
+                };
+
+                if (id == 20) {
+
+                    if (used < particleBudget) {
+
+                        used++;
+
+                        mc.level.addParticle(
+                            new DustParticleOptions(
+                                fx(id, t) & 0xFFFFFF,
+                                size * (
+                                    mode[id] == 1
+                                    ? 0.65f
+                                    : mode[id] == 2
+                                        ? 1.4f : 1f
+                                )
+                            ),
+                            x + Math.cos(a) * distance,
+                            y + height,
+                            z + Math.sin(a) * distance,
+                            0, -0.15, 0
+                        );
+                    }
+
+                } else {
+
+                    dust(
+                        id,
+                        x + Math.cos(a) * distance,
+                        y + height,
+                        z + Math.sin(a) * distance,
+                        t + i * 40,
+                        size
+                    );
+                }
+            }
+        }
+
+        // COSMETICS
+        // Best viewed with F5 / third-person camera.
+
+        if (
+            mc.options.getCameraType().isFirstPerson()
+        ) return;
+
+        double yaw =
+            Math.toRadians(p.getYRot());
+
+        double rightX = Math.cos(yaw);
+        double rightZ = Math.sin(yaw);
+
+        double backX = Math.sin(yaw);
+        double backZ = -Math.cos(yaw);
+
+        // HALO
+
+        if (enabled[23] && t % 3 == 0) {
+
+            ring(
+                23, x, y + 2.15, z,
+                0.2 + strength[23] * 0.035,
+                18
+            );
+        }
+
+        // WINGS
+
+        if (enabled[24] && t % 2 == 0) {
+
+            double scale =
+                0.45 + strength[24] * 0.1;
+
+            double flap =
+                0.15 * Math.sin(time * 2);
+
+            for (int side : new int[]{-1, 1}) {
+
+                for (int i = 0; i < 12; i++) {
+
+                    double f = i / 11.0;
+
+                    double width =
+                        side * (0.22 + f * scale);
+
+                    double height =
+                        1.3
+                        + Math.sin(f * Math.PI)
+                            * 0.55
+                        + f * 0.4;
+
+                    double back =
+                        0.25 + f * (0.3 + flap);
+
+                    dust(
+                        24,
+                        x + rightX * width
+                            + backX * back,
+                        y + height,
+                        z + rightZ * width
+                            + backZ * back,
+                        i * 20,
+                        0.85f
+                    );
+
+                    if (i % 2 == 0) {
+
+                        dust(
+                            24,
+                            x + rightX * width
+                                + backX * back,
+                            y + height - f * 0.8,
+                            z + rightZ * width
+                                + backZ * back,
+                            180 + i * 20,
+                            0.7f
+                        );
+                    }
+                }
+            }
+        }
+
+        // CROWN
+
+        if (enabled[25] && t % 3 == 0) {
+
+            for (int i = 0; i < 20; i++) {
+
+                double a = i * TAU / 20;
+
+                double h =
+                    i % 4 == 0
+                    ? strength[25] * 0.035
+                    : 0;
+
+                dust(
+                    25,
+                    x + Math.cos(a) * 0.31,
+                    y + 1.95 + h,
+                    z + Math.sin(a) * 0.31,
+                    i * 18,
+                    0.85f
+                );
+            }
+        }
+
+        // ORBIT
+
+        if (enabled[26]) {
+
+            for (int i = 0; i < 3; i++) {
+
+                double a = time + i * TAU / 3;
+
+                double radius =
+                    0.4 + strength[26] * 0.1;
+
+                dust(
+                    26,
+                    x + Math.cos(a) * radius,
+                    y + 1 + Math.sin(a * 2) * 0.5,
+                    z + Math.sin(a) * radius,
+                    i * 120,
+                    1.05f
+                );
+            }
+        }
+
+        // HEART
+
+        if (enabled[27] && t % 4 == 0) {
+
+            double scale =
+                0.008 + strength[27] * 0.004;
+
+            for (int i = 0; i < 28; i++) {
+
+                double a = i * TAU / 28;
+
+                double hx =
+                    16 * Math.pow(Math.sin(a), 3);
+
+                double hy =
+                    13 * Math.cos(a)
+                    - 5 * Math.cos(2 * a)
+                    - 2 * Math.cos(3 * a)
+                    - Math.cos(4 * a);
+
+                dust(
+                    27,
+                    x + rightX * hx * scale
+                        + backX * 0.4,
+                    y + 1.45 + hy * scale,
+                    z + rightZ * hx * scale
+                        + backZ * 0.4,
+                    i * 12,
+                    0.8f
+                );
+            }
+        }
+
+        // GALAXY
+
+        if (enabled[28] && t % 2 == 0) {
+
+            for (int i = 0; i < 16; i++) {
+
+                double a = time + i * 0.55;
+
+                double radius =
+                    i * (0.018 + strength[28] * 0.008);
+
+                dust(
+                    28,
+                    x + Math.cos(a) * radius,
+                    y + 0.25 + i * 0.025,
+                    z + Math.sin(a) * radius,
+                    i * 22,
+                    0.7f
+                );
+            }
+        }
+    }
+}
+""")
+
+
+# =========================================================
+# HUD
+# =========================================================
+
+nova_write("src/main/java/dev/nova/NovaHud.java", r"""
+package dev.nova;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.entity.EquipmentSlot;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+
+import static dev.nova.NovaConfig.*;
+
+public final class NovaHud {
+
+    private static final DateTimeFormatter TIME =
+        DateTimeFormatter.ofPattern("HH:mm");
+
+    private static int panelColor(int id) {
+
+        return switch (mode[id]) {
+            case 1 -> 0x55101014;
+            case 2 -> alpha(fx(id, 0), 65);
+            default -> 0xD0101014;
+        };
+    }
+
+    private static void label(
+        GuiGraphics g,
+        int id,
+        String text,
+        int x,
+        int y
+    ) {
+
+        var font = Minecraft.getInstance().font;
+
+        int width = font.width(text) + 14;
+
+        g.fill(
+            x, y,
+            x + width, y + 17,
+            panelColor(id)
+        );
+
+        g.fill(
+            x, y,
+            x + 2, y + 17,
+            fx(id, 0)
+        );
+
+        g.drawString(
+            font, text,
+            x + 7, y + 5,
+            fx(id, 0)
+        );
+    }
+
+    public static void render(GuiGraphics g) {
+
+        Minecraft mc = Minecraft.getInstance();
+
+        if (
+            mc.player == null
+            || mc.options.hideGui
+            || mc.screen instanceof NovaScreen
+        ) return;
+
+        var p = mc.player;
+
+        int w = mc.getWindow().getGuiScaledWidth();
+        int h = mc.getWindow().getGuiScaledHeight();
+
+        if (enabled[2] && p.hurtTime > 0) {
+
+            int a = Math.min(
+                150,
+                p.hurtTime * strength[2]
+            );
+
+            int c = alpha(fx(2, 0), a);
+
+            if (mode[2] == 0) {
+
+                g.fill(0, 0, w, h, c);
+
+            } else {
+
+                int d = mode[2] == 1 ? 8 : 20;
+
+                g.fill(0,0,w,d,c);
+                g.fill(0,h-d,w,h,c);
+                g.fill(0,0,d,h,c);
+                g.fill(w-d,0,w,h,c);
+            }
+        }
+
+        if (
+            enabled[13]
+            && p.getHealth()
+                < p.getMaxHealth() * 0.35f
+        ) {
+
+            int thickness =
+                5 + strength[13] * 2;
+
+            for (
+                int i = 0;
+                i < thickness;
+                i++
+            ) {
+
+                int a =
+                    (thickness - i) * (
+                        3 + mode[13]
+                    );
+
+                int c = alpha(fx(13, i), a);
+
+                g.fill(i,i,w-i,i+1,c);
+                g.fill(i,h-i-1,w-i,h-i,c);
+                g.fill(i,i,i+1,h-i,c);
+                g.fill(w-i-1,i,w-i,h-i,c);
+            }
+        }
+
+        if (enabled[29]) {
+
+            label(
+                g, 29,
+                "NOVA  |  " + mc.getFps()
+                    + " FPS",
+                2 + strength[29],
+                6
+            );
+        }
+
+        if (enabled[30]) {
+
+            int y = 6;
+
+            int spacing = 10 + strength[30];
+
+            for (int i = 0; i < COUNT; i++) {
+
+                if (!enabled[i]) continue;
+
+                String s = NAMES[i];
+
+                int x = w - mc.font.width(s) - 12;
+
+                g.fill(
+                    x - 4, y - 2,
+                    w - 3, y + 10,
+                    panelColor(30)
+                );
+
+                g.fill(
+                    w - 3, y - 2,
+                    w - 1, y + 10,
+                    fx(30, i * 16)
+                );
+
+                g.drawString(
+                    mc.font,
+                    s, x, y,
+                    fx(30, i * 16)
+                );
+
+                y += spacing;
+
+                if (y > h - 18) break;
+            }
+        }
+
+        if (enabled[31]) {
+
+            int y = 23 + strength[31] * 3;
+
+            key(g,"W",27,y,mc.options.keyUp.isDown());
+
+            key(g,"A",7,y+20,mc.options.keyLeft.isDown());
+
+            key(g,"S",27,y+20,mc.options.keyDown.isDown());
+
+            key(g,"D",47,y+20,mc.options.keyRight.isDown());
+        }
+
+        if (enabled[32]) {
+
+            String coords = String.format(
+                "XYZ  %.1f  %.1f  %.1f",
+                p.getX(), p.getY(), p.getZ()
+            );
+
+            label(
+                g, 32, coords,
+                6,
+                h - 16 - strength[32] * 2
+            );
+        }
+
+        if (enabled[33]) {
+
+            EquipmentSlot[] slots = {
+                EquipmentSlot.HEAD,
+                EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS,
+                EquipmentSlot.FEET
+            };
+
+            int x = w / 2 - 40;
+
+            int y = h - 45 - strength[33] * 4;
+
+            for (EquipmentSlot slot : slots) {
+
+                var item = p.getItemBySlot(slot);
+
+                if (!item.isEmpty()) {
+
+                    g.fill(
+                        x-1, y-1,
+                        x+17, y+18,
+                        panelColor(33)
+                    );
+
+                    g.fill(
+                        x-1, y+17,
+                        x+17, y+18,
+                        fx(33, x)
+                    );
+
+                    g.renderItem(item, x, y);
+                }
+
+                x += 20;
+            }
+        }
+
+        if (enabled[34]) {
+
+            int y = 76 + strength[34] * 3;
+
+            for (var effect : p.getActiveEffects()) {
+
+                String name =
+                    effect.getEffect()
+                        .value()
+                        .getDisplayName()
+                        .getString();
+
+                String duration =
+                    effect.getDuration() < 0
+                    ? "INF"
+                    : effect.getDuration() / 20 + "s";
+
+                label(
+                    g, 34,
+                    name + " " + duration,
+                    6, y
+                );
+
+                y += 19;
+
+                if (y > h - 35) break;
+            }
+        }
+
+        if (enabled[35]) {
+
+            var v = p.getDeltaMovement();
+
+            double speed =
+                Math.sqrt(
+                    v.x * v.x + v.z * v.z
+                ) * 20;
+
+            label(
+                g, 35,
+                String.format("%.2f BPS", speed),
+                6,
+                h - 35 - strength[35] * 2
+            );
+        }
+
+        if (enabled[36]) {
+
+            label(
+                g, 36,
+                LocalTime.now().format(TIME),
+                w / 2 - 22,
+                3 + strength[36]
+            );
+        }
+
+        if (enabled[37]) {
+
+            label(
+                g, 37,
+                String.format(
+                    "HP %.1f / %.1f",
+                    p.getHealth(),
+                    p.getMaxHealth()
+                ),
+                6,
+                h - 55 - strength[37] * 2
+            );
+        }
+
+        int cx = w / 2;
+        int cy = h / 2;
+
+        if (enabled[15]) {
+
+            int s = 3 + strength[15];
+
+            int c = fx(15, 0);
+
+            int gap = 1 + mode[15] * 2;
+
+            s = Math.max(s, gap + 2);
+
+            g.fill(cx-s,cy,cx-gap,cy+1,c);
+            g.fill(cx+gap,cy,cx+s+1,cy+1,c);
+
+            g.fill(cx,cy-s,cx+1,cy-gap,c);
+            g.fill(cx,cy+gap,cx+1,cy+s+1,c);
+        }
+
+        if (enabled[17]) {
+
+            int r = 1 + strength[17] / 4;
+
+            int c = fx(17, 0);
+
+            if (mode[17] == 1) r++;
+
+            if (mode[17] == 2) {
+                c = alpha(c, 150);
+            }
+
+            g.fill(
+                cx-r, cy-r,
+                cx+r+1, cy+r+1,
+                c
+            );
+        }
+
+        if (enabled[16]) {
+
+            int thickness =
+                1 + strength[16] / 2;
+
+            int a = switch (mode[16]) {
+                case 1 -> 130;
+                case 2 -> 200;
+                default -> 255;
+            };
+
+            g.fill(
+                0,0,w,thickness,
+                alpha(fx(16,0),a)
+            );
+
+            g.fill(
+                0,h-thickness,w,h,
+                alpha(fx(16,90),a)
+            );
+
+            g.fill(
+                0,0,thickness,h,
+                alpha(fx(16,180),a)
+            );
+
+            g.fill(
+                w-thickness,0,w,h,
+                alpha(fx(16,270),a)
+            );
+        }
+
+        var target = NovaClient.target;
+
+        if (
+            enabled[1]
+            && target != null
+            && target.level() == mc.level
+            && !target.isRemoved()
+            && System.currentTimeMillis()
+                - NovaClient.targetTime
+                    < strength[1] * 1000L
+        ) {
+
+            int x = Math.min(cx + 20, w - 132);
+            int y = Math.min(cy + 18, h - 46);
+
+            float hp = target.getHealth();
+
+            float max = Math.max(
+                1f,
+                target.getMaxHealth()
+            );
+
+            int bar = (int) (
+                Math.clamp(hp / max, 0f, 1f)
+                * 114
+            );
+
+            g.fill(
+                x,y,x+128,y+41,
+                panelColor(1)
+            );
+
+            g.fill(
+                x,y,x+128,y+2,
+                fx(1,0)
+            );
+
+            String name =
+                target.getName().getString();
+
+            if (name.length() > 18) {
+                name = name.substring(0, 18);
+            }
+
+            g.drawString(
+                mc.font, name,
+                x+7,y+6,
+                fx(1,0)
+            );
+
+            g.drawString(
+                mc.font,
+                String.format("%.1f HP",hp),
+                x+7,y+18,
+                0xFFFFFFFF
+            );
+
+            g.fill(
+                x+7,y+31,
+                x+121,y+35,
+                0xFF343438
+            );
+
+            g.fill(
+                x+7,y+31,
+                x+7+bar,y+35,
+                fx(1,60)
+            );
+        }
+    }
+
+    private static void key(
+        GuiGraphics g,
+        String key,
+        int x,
+        int y,
+        boolean pressed
+    ) {
+
+        int c = fx(31, x);
+
+        g.fill(
+            x,y,x+18,y+18,
+            pressed ? c : panelColor(31)
+        );
+
+        g.drawCenteredString(
+            Minecraft.getInstance().font,
+            key,
+            x+9,y+5,
+            pressed ? contrast(c) : c
+        );
+    }
+}
+""")
+
+
+# =========================================================
+# ANIMATED CLICK GUI
+# =========================================================
+
+nova_write("src/main/java/dev/nova/NovaScreen.java", r"""
+package dev.nova;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+import static dev.nova.NovaConfig.*;
+
+public class NovaScreen extends Screen {
+
+    private int category;
+
+    private int selected = -1;
+
+    private int editor = -1;
+
+    private int page;
+
+    private final long opened =
+        System.currentTimeMillis();
+
+    private long lastFrame =
+        System.nanoTime();
+
+    private final float[] animations =
+        new float[COUNT];
+
+    private final float[] hover =
+        new float[COUNT];
+
+    private static final int WHITE = 0xFFF4F4F6;
+
+    private static final int GRAY = 0xFFA0A0AC;
+
+    private static final int CARD = 0xFF1B1B21;
+
+    public NovaScreen() {
+
+        super(Component.literal("NOVA Universe"));
+
+        for (int i = 0; i < COUNT; i++) {
+            animations[i] = enabled[i] ? 1 : 0;
+        }
+    }
+
+    private int left() {
+        return width / 2 - 157;
+    }
+
+    private int top() {
+
+        double t = Math.min(
+            1,
+            (System.currentTimeMillis() - opened)
+                / 230.0
+        );
+
+        return height / 2 - 113
+            + (int) (15 * Math.pow(1 - t, 3));
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    private boolean hit(
+        double mx,
+        double my,
+        int x,
+        int y,
+        int w,
+        int h
+    ) {
+
+        return mx >= x && mx < x+w
+            && my >= y && my < y+h;
+    }
+
+    private void box(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        int h,
+        int c
+    ) {
+
+        if (w <= 0 || h <= 0) return;
+
+        if (w < 6 || h < 6) {
+
+            g.fill(x,y,x+w,y+h,c);
+            return;
+        }
+
+        g.fill(x+3,y,x+w-3,y+h,c);
+
+        g.fill(x+1,y+1,x+3,y+h-1,c);
+        g.fill(x+w-3,y+1,x+w-1,y+h-1,c);
+
+        g.fill(x,y+3,x+1,y+h-3,c);
+        g.fill(x+w-1,y+3,x+w,y+h-3,c);
+    }
+
+    private void text(
+        GuiGraphics g,
+        String text,
+        int x,
+        int y,
+        int c
+    ) {
+        g.drawString(font,text,x,y,c);
+    }
+
+    private void toggle(
+        GuiGraphics g,
+        int x,
+        int y,
+        float progress
+    ) {
+
+        int accent = ui(0);
+
+        box(
+            g,x,y,24,12,
+            0xFF393941
+        );
+
+        box(
+            g,x,y,24,12,
+            alpha(accent,(int)(255*progress))
+        );
+
+        box(
+            g,
+            x+2+(int)(12*progress),
+            y+2,
+            8,8,
+            progress > 0.5f
+                ? contrast(accent)
+                : 0xFFCCCCD0
+        );
+    }
+
+    private void slider(
+        GuiGraphics g,
+        int x,
+        int y,
+        int w,
+        double value,
+        int color
+    ) {
+
+        double p = Math.clamp(value,0.0,1.0);
+
+        box(g,x,y,w,6,0xFF393941);
+
+        int filled = (int)(p*w);
+
+        box(g,x,y,filled,6,color);
+
+        box(
+            g,
+            x+Math.clamp(filled-3,0,w-6),
+            y-1,
+            6,8,
+            0xFFFFFFFF
+        );
+    }
+
+    private String parameter(int id) {
+
+        return switch (id) {
+
+            case 1 -> "Duration (seconds)";
+
+            case 2,13 -> "Intensity";
+
+            case 3,5,7,9,10,23,26,28 ->
+                "Radius";
+
+            case 4,15,17,24,25,27 ->
+                "Size";
+
+            case 16 -> "Thickness";
+
+            case 29 -> "Position X";
+
+            case 30 -> "Line Spacing";
+
+            case 31,32,33,34,35,36,37 ->
+                "Position Y";
+
+            default -> "Amount";
+        };
+    }
+
+    private String styleName(int id) {
+
+        int m = mode[id];
+
+        if (id >= 29 || id == 1) {
+
+            return new String[]{
+                "Dark", "Glass", "Tinted"
+            }[m];
+        }
+
+        if (id == 2) {
+
+            return new String[]{
+                "Full", "Edges", "Wide Edges"
+            }[m];
+        }
+
+        if (id == 15) {
+
+            return new String[]{
+                "Close", "Normal", "Wide"
+            }[m];
+        }
+
+        if (id == 13 || id == 16 || id == 17) {
+
+            return new String[]{
+                "Classic", "Soft", "Alternative"
+            }[m];
+        }
+
+        return new String[]{
+            "Normal", "Fine", "Bold"
+        }[m];
+    }
+
+    @Override
+    public void render(
+        GuiGraphics g,
+        int mx,
+        int my,
+        float delta
+    ) {
+
+        long now = System.nanoTime();
+
+        float dt = Math.min(
+            1f,
+            (now-lastFrame)/1000000000f*15f
+        );
+
+        lastFrame = now;
+
+        int x = left();
+        int y = top();
+
+        int accent = ui(0);
+
+        int backgroundAlpha =
+            opacity * 255 / 100;
+
+        g.fill(
+            0,0,width,height,
+            0x65000000
+        );
+
+        for (int i = 4; i > 0; i--) {
+
+            box(
+                g,x-i,y-i,
+                314+i*2,
+                226+i*2,
+                0x20000000
+            );
+        }
+
+        box(
+            g,x,y,314,226,
+            alpha(0xFF101014,backgroundAlpha)
+        );
+
+        box(
+            g,x+4,y+4,
+            306,25,
+            0xFF17171C
+        );
+
+        box(
+            g,x+4,y+33,
+            88,189,
+            0xFF151519
+        );
+
+        for (int i = 4; i < 310; i++) {
+
+            g.fill(
+                x+i,y,
+                x+i+1,y+2,
+                ui(i)
+            );
+        }
+
+        box(g,x+10,y+9,14,14,accent);
+
+        text(
+            g,"N",
+            x+14,y+12,
+            contrast(accent)
+        );
+
+        text(
+            g,"N O V A",
+            x+31,y+12,
+            accent
+        );
+
+        text(
+            g,"UNIVERSE",
+            x+91,y+12,
+            GRAY
+        );
+
+        text(
+            g,"v0.3.0",
+            x+262,y+12,
+            accent
+        );
+
+        for (
+            int i=0;
+            i<CATEGORIES.length;
+            i++
+        ) {
+
+            int cy=y+37+i*20;
+
+            boolean over=hit(
+                mx,my,
+                x+7,cy,
+                82,18
+            );
+
+            if (over || category==i) {
+
+                box(
+                    g,
+                    x+7,cy,
+                    82,18,
+                    category==i
+                        ? alpha(accent,35)
+                        : 0xFF25252C
+                );
+            }
+
+            if (category==i) {
+
+                box(
+                    g,x+7,cy+3,
+                    2,12,
+                    accent
+                );
+            }
+
+            text(
+                g,CATEGORIES[i],
+                x+15,cy+5,
+                category==i
+                    ? accent : GRAY
+            );
+        }
+
+        if (editor >= 0) {
+
+            drawEditor(g,x,y);
+            return;
+        }
+
+        if (selected >= 0) {
+
+            drawFeature(g,x,y);
+            return;
+        }
+
+        text(
+            g,CATEGORIES[category],
+            x+103,y+38,
+            accent
+        );
+
+        g.fill(
+            x+103,y+50,
+            x+304,y+51,
+            0xFF303038
+        );
+
+        if (category==7) {
+
+            drawThemes(g,x,y);
+            return;
+        }
+
+        if (category==8) {
+
+            drawSettings(g,x,y);
+            return;
+        }
+
+        int[] list=MODULES[category];
+
+        int start=page*6;
+
+        for (
+            int row=0;
+            row<6 && start+row<list.length;
+            row++
+        ) {
+
+            int id=list[start+row];
+
+            int ry=y+57+row*23;
+
+            boolean over=hit(
+                mx,my,
+                x+100,ry,
+                205,20
+            );
+
+            float target=enabled[id]?1f:0f;
+
+            animations[id]+=(
+                target-animations[id]
+            )*dt;
+
+            hover[id]+=(
+                (over?1f:0f)-hover[id]
+            )*dt;
+
+            box(
+                g,x+100,ry,
+                205,20,CARD
+            );
+
+            box(
+                g,x+100,ry,
+                205,20,
+                alpha(accent,(int)(25*hover[id]))
+            );
+
+            text(
+                g,NAMES[id],
+                x+107+(int)(2*hover[id]),
+                ry+6,
+                enabled[id]?WHITE:GRAY
+            );
+
+            box(
+                g,x+262,ry+6,
+                8,8,
+                fx(id,0)
+            );
+
+            toggle(
+                g,x+276,ry+4,
+                animations[id]
+            );
+        }
+
+        text(
+            g,"RMB: Configure",
+            x+103,y+207,
+            GRAY
+        );
+
+        if (list.length>6) {
+
+            text(
+                g,
+                page==0?"Next >":"< Prev",
+                x+261,y+207,
+                accent
+            );
+        }
+    }
+
+    private void drawFeature(
+        GuiGraphics g,
+        int x,
+        int y
+    ) {
+
+        int id=selected;
+
+        text(g,"< Back",x+102,y+38,ui(0));
+
+        text(
+            g,NAMES[id],
+            x+150,y+38,
+            WHITE
+        );
+
+        String[] rows={
+            "Enabled",
+            "Custom Color",
+            "Choose Color",
+            "Style"
+        };
+
+        for (int i=0;i<4;i++) {
+
+            int ry=y+56+i*24;
+
+            box(g,x+101,ry,203,20,CARD);
+
+            text(
+                g,rows[i],
+                x+107,ry+6,
+                WHITE
+            );
+        }
+
+        toggle(
+            g,x+275,y+60,
+            enabled[id]?1:0
+        );
+
+        toggle(
+            g,x+275,y+84,
+            custom[id]?1:0
+        );
+
+        box(
+            g,x+275,y+108,
+            24,12,
+            fx(id,0)
+        );
+
+        String style=styleName(id);
+
+        text(
+            g,style,
+            x+296-font.width(style),
+            y+134,
+            ui(0)
+        );
+
+        text(
+            g,
+            parameter(id)+": "+strength[id],
+            x+105,y+157,
+            WHITE
+        );
+
+        slider(
+            g,x+105,y+173,
+            193,
+            (strength[id]-1)/9.0,
+            ui(0)
+        );
+
+        box(
+            g,x+101,y+192,
+            203,20,CARD
+        );
+
+        text(
+            g,"Reset Feature",
+            x+107,y+198,
+            GRAY
+        );
+    }
+
+    private void drawThemes(
+        GuiGraphics g,
+        int x,
+        int y
+    ) {
+
+        for (int i=0;i<4;i++) {
+
+            int ry=y+57+i*27;
+
+            box(g,x+101,ry,203,23,CARD);
+
+            text(
+                g,GROUP_NAMES[i],
+                x+108,ry+7,
+                WHITE
+            );
+
+            box(
+                g,x+273,ry+5,
+                25,13,
+                color(i,0)
+            );
+        }
+
+        text(
+            g,"Preset Themes",
+            x+105,y+170,
+            GRAY
+        );
+
+        String[] names={
+            "Snow","Ocean","Pink","RGB"
+        };
+
+        for (int i=0;i<4;i++) {
+
+            box(
+                g,x+102+i*51,
+                y+185,
+                47,21,CARD
+            );
+
+            g.drawCenteredString(
+                font,
+                names[i],
+                x+125+i*51,
+                y+191,
+                WHITE
+            );
+        }
+    }
+
+    private void drawSettings(
+        GuiGraphics g,
+        int x,
+        int y
+    ) {
+
+        text(
+            g,"Rainbow Speed: "+rgbSpeed,
+            x+105,y+62,WHITE
+        );
+
+        slider(
+            g,x+105,y+77,
+            192,(rgbSpeed-1)/9.0,
+            ui(0)
+        );
+
+        text(
+            g,"Opacity: "+opacity+"%",
+            x+105,y+96,WHITE
+        );
+
+        slider(
+            g,x+105,y+111,
+            192,(opacity-40)/60.0,
+            ui(0)
+        );
+
+        text(
+            g,"Particles: "+particleBudget+" / tick",
+            x+105,y+130,WHITE
+        );
+
+        slider(
+            g,x+105,y+145,
+            192,(particleBudget-20)/180.0,
+            ui(0)
+        );
+
+        box(
+            g,x+101,y+163,
+            203,20,CARD
+        );
+
+        text(
+            g,"Reset All Settings",
+            x+107,y+169,
+            WHITE
+        );
+
+        text(
+            g,"Auto Save: ON",
+            x+105,y+193,
+            ui(0)
+        );
+
+        text(
+            g,"Menu: Right Shift",
+            x+105,y+207,
+            GRAY
+        );
+    }
+
+    private void drawEditor(
+        GuiGraphics g,
+        int x,
+        int y
+    ) {
+
+        int id=editor;
+
+        text(g,"< Back",x+102,y+38,ui(0));
+
+        text(
+            g,"COLOR PICKER",
+            x+163,y+38,
+            WHITE
+        );
+
+        int c=colors[id];
+
+        box(g,x+101,y+55,203,20,CARD);
+
+        text(
+            g,
+            String.format("#%06X",c&0xFFFFFF),
+            x+108,y+61,
+            WHITE
+        );
+
+        box(
+            g,x+259,y+59,
+            38,12,color(id,0)
+        );
+
+        for (int i=0;i<10;i++) {
+
+            box(
+                g,
+                x+104+i*20,
+                y+82,
+                16,14,
+                0xFF000000|PRESETS[i]
+            );
+        }
+
+        int[] channelColors={
+            0xFFFF5555,
+            0xFF55FF88,
+            0xFF5588FF
+        };
+
+        String[] labels={"R","G","B"};
+
+        for (int i=0;i<3;i++) {
+
+            int value=
+                (c>>((2-i)*8))&255;
+
+            int ry=y+106+i*23;
+
+            text(
+                g,
+                labels[i]+" "+value,
+                x+105,ry,
+                channelColors[i]
+            );
+
+            slider(
+                g,x+149,ry+1,
+                147,value/255.0,
+                channelColors[i]
+            );
+        }
+
+        box(g,x+101,y+174,203,21,CARD);
+
+        text(
+            g,"Rainbow",
+            x+108,y+180,
+            WHITE
+        );
+
+        toggle(
+            g,x+274,y+178,
+            rainbow[id]?1:0
+        );
+
+        text(
+            g,"Changes saved automatically",
+            x+105,y+207,
+            GRAY
+        );
+    }
+
+    private double percent(
+        double mx,
+        int x,
+        int width
+    ) {
+
+        return Math.clamp(
+            (mx-x)/width,
+            0.0,1.0
+        );
+    }
+
+    @Override
+    public boolean mouseClicked(
+        MouseButtonEvent event,
+        boolean doubleClick
+    ) {
+
+        int button=event.button();
+
+        double mx=event.x();
+        double my=event.y();
+
+        int x=left();
+        int y=top();
+
+        if (button!=0 && button!=1) {
+            return false;
+        }
+
+        if (button==0) {
+
+            for (
+                int i=0;
+                i<CATEGORIES.length;
+                i++
+            ) {
+
+                if (hit(
+                    mx,my,
+                    x+7,y+37+i*20,
+                    82,18
+                )) {
+
+                    category=i;
+                    selected=-1;
+                    editor=-1;
+                    page=0;
+
+                    return true;
+                }
+            }
+        }
+
+        if (editor>=0) {
+
+            if (button!=0) return false;
+
+            clickEditor(mx,my,x,y);
+            save();
+            return true;
+        }
+
+        if (selected>=0) {
+
+            if (button!=0) return false;
+
+            clickFeature(mx,my,x,y);
+            save();
+            return true;
+        }
+
+        if (category==7) {
+
+            if (button!=0) return false;
+
+            for (int i=0;i<4;i++) {
+
+                if (hit(
+                    mx,my,
+                    x+101,y+57+i*27,
+                    203,23
+                )) {
+
+                    editor=i;
+
+                    return true;
+                }
+
+                if (hit(
+                    mx,my,
+                    x+102+i*51,y+185,
+                    47,21
+                )) {
+
+                    int[] preset={
+                        0xFFFFFF,
+                        0x49B9FF,
+                        0xFF65C5,
+                        0xFFFFFF
+                    };
+
+                    for (int j=0;j<4;j++) {
+
+                        colors[j]=preset[i];
+
+                        rainbow[j]=i==3;
+                    }
+
+                    save();
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (category==8) {
+
+            if (button!=0) return false;
+
+            double progress=
+                percent(mx,x+105,192);
+
+            if (hit(
+                mx,my,
+                x+105,y+72,
+                193,16
+            )) {
+
+                rgbSpeed=1+(int)Math.round(
+                    progress*9
+                );
+
+            } else if (hit(
+                mx,my,
+                x+105,y+106,
+                193,16
+            )) {
+
+                opacity=40+(int)Math.round(
+                    progress*60
+                );
+
+            } else if (hit(
+                mx,my,
+                x+105,y+140,
+                193,16
+            )) {
+
+                particleBudget=20+(int)Math.round(
+                    progress*180
+                );
+
+            } else if (hit(
+                mx,my,
+                x+101,y+163,
+                203,20
+            )) {
+
+                defaults();
+
+            } else {
+                return false;
+            }
+
+            save();
+
+            return true;
+        }
+
+        int[] list=MODULES[category];
+
+        if (
+            list.length>6
+            && hit(
+                mx,my,
+                x+250,y+199,
+                54,22
+            )
+        ) {
+
+            page=page==0?1:0;
+
+            return true;
+        }
+
+        int start=page*6;
+
+        for (
+            int row=0;
+            row<6 && start+row<list.length;
+            row++
+        ) {
+
+            int id=list[start+row];
+
+            if (hit(
+                mx,my,
+                x+100,y+57+row*23,
+                205,20
+            )) {
+
+                if (button==1) {
+
+                    selected=id;
+
+                } else {
+
+                    enabled[id]=!enabled[id];
+
+                    save();
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void clickFeature(
+        double mx,
+        double my,
+        int x,
+        int y
+    ) {
+
+        int id=selected;
+
+        if (hit(
+            mx,my,
+            x+100,y+30,
+            48,22
+        )) {
+
+            selected=-1;
+            return;
+        }
+
+        for (int i=0;i<4;i++) {
+
+            if (hit(
+                mx,my,
+                x+101,y+56+i*24,
+                203,20
+            )) {
+
+                switch (i) {
+
+                    case 0 ->
+                        enabled[id]=!enabled[id];
+
+                    case 1 ->
+                        custom[id]=!custom[id];
+
+                    case 2 -> {
+
+                        if (!custom[id]) {
+
+                            int parent=group(id);
+
+                            colors[id+4]=colors[parent];
+
+                            rainbow[id+4]=rainbow[parent];
+                        }
+
+                        custom[id]=true;
+                        editor=id+4;
+                    }
+
+                    case 3 ->
+                        mode[id]=(mode[id]+1)%3;
+                }
+
+                return;
+            }
+        }
+
+        if (hit(
+            mx,my,
+            x+105,y+167,
+            194,18
+        )) {
+
+            strength[id]=1+(int)Math.round(
+                percent(mx,x+105,193)*9
+            );
+
+            return;
+        }
+
+        if (hit(
+            mx,my,
+            x+101,y+192,
+            203,20
+        )) {
+
+            strength[id]=5;
+            custom[id]=false;
+            colors[id+4]=0xFFFFFF;
+            rainbow[id+4]=false;
+            mode[id]=0;
+        }
+    }
+
+    private void clickEditor(
+        double mx,
+        double my,
+        int x,
+        int y
+    ) {
+
+        int id=editor;
+
+        if (hit(
+            mx,my,
+            x+100,y+30,
+            48,22
+        )) {
+
+            editor=-1;
+
+            return;
+        }
+
+        for (int i=0;i<10;i++) {
+
+            if (hit(
+                mx,my,
+                x+104+i*20,y+82,
+                16,14
+            )) {
+
+                colors[id]=PRESETS[i];
+
+                rainbow[id]=false;
+
+                return;
+            }
+        }
+
+        for (int i=0;i<3;i++) {
+
+            if (hit(
+                mx,my,
+                x+149,y+102+i*23,
+                148,17
+            )) {
+
+                int value=(int)Math.round(
+                    percent(mx,x+149,147)*255
+                );
+
+                int shift=(2-i)*8;
+
+                colors[id]=
+                    (colors[id]&~(255<<shift))
+                    | (value<<shift);
+
+                rainbow[id]=false;
+
+                return;
+            }
+        }
+
+        if (hit(
+            mx,my,
+            x+101,y+174,
+            203,21
+        )) {
+
+            rainbow[id]=!rainbow[id];
+        }
+    }
+
+    @Override
+    public void onClose() {
+
+        save();
+
+        super.onClose();
+    }
+}
+""")
+
+
+# =========================================================
+# METADATA UPDATE
+# =========================================================
+
+metadata_path = root / "src/main/resources/fabric.mod.json"
+
+metadata = json.loads(
+    metadata_path.read_text(encoding="utf-8")
+)
+
+metadata["version"] = "0.3.0"
+metadata["name"] = "NOVA Visuals"
+metadata["description"] = (
+    "NOVA Universe - customizable client visuals "
+    "and particle effects for Minecraft 1.21.11"
+)
+
+metadata_path.write_text(
+    json.dumps(metadata, indent=4),
+    encoding="utf-8"
+)
+
+
+# =========================================================
+# BLACK AND WHITE LOGO
+# =========================================================
+
+import struct
+import zlib
+
+
+def nova_chunk(name, data):
+
+    return (
+        struct.pack(">I", len(data))
+        + name
+        + data
+        + struct.pack(
+            ">I",
+            zlib.crc32(name + data) & 0xffffffff
+        )
+    )
+
+
+size = 128
+image = bytearray()
+
+for y in range(size):
+
+    image.append(0)
+
+    for x in range(size):
+
+        logo = (
+            (25 <= x <= 39 and 26 <= y <= 102)
+            or
+            (88 <= x <= 102 and 26 <= y <= 102)
+            or
+            (
+                32 <= x <= 95
+                and abs(y - (1.18*x - 11)) < 9
+            )
+        )
+
+        star = (
+            abs(x-105)+abs(y-17) <= 6
+        )
+
+        border = (
+            x < 3 or x > 124
+            or y < 3 or y > 124
+        )
+
+        if logo or star:
+
+            image.extend([248,248,255,255])
+
+        elif border:
+
+            image.extend([75,75,82,255])
+
+        else:
+
+            image.extend([13,13,17,255])
+
+
+logo_png = (
+    b"\x89PNG\r\n\x1a\n"
+    + nova_chunk(
+        b"IHDR",
+        struct.pack(
+            ">IIBBBBB",
+            size,size,8,6,0,0,0
+        )
+    )
+    + nova_chunk(
+        b"IDAT",
+        zlib.compress(bytes(image))
+    )
+    + nova_chunk(b"IEND",b"")
+)
+
+logo_file = (
+    root
+    / "src/main/resources/assets/novavisuals/icon.png"
+)
+
+logo_file.parent.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+logo_file.write_bytes(logo_png)
+
+
+# =========================================================
+# FINISHED
+# =========================================================
+
+print("")
+print("========================================")
+print("       NOVA VISUALS - UNIVERSE")
+print("========================================")
+print("Version: 0.3.0")
+print("Minecraft: 1.21.11")
+print("Fabric: Enabled")
+print("Modules: 38")
+print("Categories: 9")
+print("Color Picker: Added")
+print("Individual Settings: Added")
+print("Cosmetics: Added")
+print("Animated ClickGUI: Added")
+print("Project generation completed!")
+print("========================================")
