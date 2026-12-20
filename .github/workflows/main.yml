@@ -1,0 +1,46 @@
+name: NOVA Visuals Builder
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download NOVA
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Generate NOVA Visuals
+        run: python create_nova.py
+
+      - name: Build NOVA Visuals
+        working-directory: NOVA-Visuals
+        run: gradle build --no-daemon --stacktrace
+
+      - name: Downloadable Mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-Visuals-1.21.11
+          path: NOVA-Visuals/build/libs/nova-visuals-0.1.0.jar
+          if-no-files-found: error
