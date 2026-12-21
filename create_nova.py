@@ -8955,3 +8955,1837 @@ print("Persistent STELLAR settings")
 print("Source generation complete")
 print("Ready for Gradle compilation")
 print("========================================")
+
+
+# ============================================================
+# NOVA VISUALS 0.9.5 ECLIPSE
+# Requires NOVA 0.9.0 STELLAR
+# Minecraft 1.21.11 Fabric
+# ============================================================
+
+from pathlib import Path
+import json
+
+print("[ECLIPSE] Installing NOVA 0.9.5")
+
+eroot = Path("NOVA-Visuals")
+ejava = eroot / "src/main/java/dev/nova"
+
+
+def e_read(name):
+    return (ejava / name).read_text(encoding="utf-8")
+
+
+def e_save(name, source):
+    (ejava / name).write_text(
+        source.strip() + "\n",
+        encoding="utf-8"
+    )
+
+
+def e_replace(source, old, new, label):
+    if old not in source:
+        raise RuntimeError(
+            "[ECLIPSE] Missing marker: " + label
+        )
+
+    return source.replace(old, new, 1)
+
+
+def e_section(source, start, end, replacement):
+    a = source.index(start)
+    b = source.index(end, a + len(start))
+
+    return source[:a] + replacement + source[b:]
+
+
+def e_append(source, extra):
+    pos = source.rfind("}")
+
+    if pos < 0:
+        raise RuntimeError("Missing Java closing brace")
+
+    return source[:pos] + "\n" + extra + "\n}\n"
+
+
+# ============================================================
+# VERSION
+# ============================================================
+
+epath = eroot / "src/main/resources/fabric.mod.json"
+
+emeta = json.loads(
+    epath.read_text(encoding="utf-8")
+)
+
+emeta["version"] = "0.9.5"
+
+emeta["description"] = (
+    "ECLIPSE - Redesigned interface and spear controls"
+)
+
+epath.write_text(
+    json.dumps(
+        emeta,
+        indent=4,
+        ensure_ascii=False
+    ),
+    encoding="utf-8"
+)
+
+config = e_read("NovaConfig.java")
+
+config = config.replace(
+    'VERSION = "0.9.0"',
+    'VERSION = "0.9.5"'
+)
+
+e_save("NovaConfig.java", config)
+
+# ============================================================
+# SPEAR SETTINGS
+# ============================================================
+
+settings = e_read("StellarConfig.java")
+
+settings = e_replace(
+    settings,
+    "public static int spearMode=0;",
+    r'''
+    public static int spearMode=1;
+
+    public static int spearHold=15;
+
+    public static boolean spearReady=true;
+''',
+    "spear settings"
+)
+
+settings = e_section(
+    settings,
+    "spearMode=number(",
+    "fallHeight=number(",
+    r'''
+            if (p.containsKey("spearMode095")) {
+                spearMode=number(
+                    p,"spearMode095",1,0,2
+                );
+            } else {
+                spearMode=1;
+            }
+
+            spearHold=number(
+                p,"spearHold",15,3,60
+            );
+
+            spearReady=Boolean.parseBoolean(
+                p.getProperty(
+                    "spearReady","true"
+                )
+            );
+
+            '''
+)
+
+settings = e_replace(
+    settings,
+    'p.setProperty(\n                "spearMode",""+spearMode\n            );',
+    r'''
+            p.setProperty(
+                "spearMode095",""+spearMode
+            );
+
+            p.setProperty(
+                "spearHold",""+spearHold
+            );
+
+            p.setProperty(
+                "spearReady",""+spearReady
+            );
+''',
+    "save spear controls"
+)
+
+e_save("StellarConfig.java", settings)
+
+# ============================================================
+# SPEAR CONTROLLER
+# ============================================================
+
+e_save("NovaSpear.java", r'''
+package dev.nova;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+
+import dev.nova.mixin.MinecraftInvoker;
+
+public final class NovaSpear {
+
+    private enum Stage {
+        IDLE,
+        EQUIP,
+        READY,
+        HOLD,
+        RELEASE,
+        MACE,
+        ATTACK,
+        FINISH
+    }
+
+    private static Stage stage=Stage.IDLE;
+
+    private static int original=-1;
+    private static int spear=-1;
+    private static int mace=-1;
+    private static int expected=-1;
+
+    private static int wait=0;
+    private static int held=0;
+    private static int timeout=0;
+
+    private static int actionMode=0;
+
+    private static Object owner;
+    private static Object world;
+
+    private static boolean controlsUse=false;
+
+    private static String status="";
+    private static long statusTime;
+
+    public static boolean busy() {
+        return stage!=Stage.IDLE;
+    }
+
+    public static String status() {
+        if (!StellarConfig.macroStatus) {
+            return "";
+        }
+
+        if (busy()) {
+            return status;
+        }
+
+        if (System.currentTimeMillis()-statusTime>1800) {
+            return "";
+        }
+
+        return status;
+    }
+
+    private static void message(String text) {
+        status=text;
+        statusTime=System.currentTimeMillis();
+    }
+
+    private static boolean isSpear(
+        Minecraft mc,
+        int slot
+    ) {
+        if (mc.player==null ||
+            slot<0 || slot>8) {
+
+            return false;
+        }
+
+        var stack=mc.player
+            .getInventory()
+            .getItem(slot);
+
+        if (stack.isEmpty()) {
+            return false;
+        }
+
+        String id=BuiltInRegistries.ITEM
+            .getKey(stack.getItem())
+            .getPath();
+
+        return id.endsWith("_spear")
+            || id.equals("spear");
+    }
+
+    private static int findSpear(Minecraft mc) {
+        for (int i=0;i<9;i++) {
+            if (isSpear(mc,i)) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int findMace(Minecraft mc) {
+        if (mc.player==null) return -1;
+
+        for (int i=0;i<9;i++) {
+            if (mc.player.getInventory()
+                .getItem(i)
+                .is(Items.MACE)) {
+
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static void select(
+        Minecraft mc,
+        int slot
+    ) {
+        if (mc.player==null ||
+            slot<0 || slot>8) {
+
+            return;
+        }
+
+        mc.player.getInventory()
+            .setSelectedSlot(slot);
+
+        expected=slot;
+    }
+
+    private static void stopUse(
+        Minecraft mc
+    ) {
+        if (!controlsUse) return;
+
+        controlsUse=false;
+
+        mc.options.keyUse.setDown(false);
+
+        if (mc.player!=null &&
+            mc.player==owner &&
+            mc.level==world &&
+            mc.gameMode!=null &&
+            mc.player.isUsingItem() &&
+            mc.player.getUsedItemHand()
+                ==InteractionHand.MAIN_HAND) {
+
+            mc.gameMode.releaseUsingItem(
+                mc.player
+            );
+        }
+    }
+
+    private static void reset() {
+        stage=Stage.IDLE;
+
+        original=-1;
+        spear=-1;
+        mace=-1;
+        expected=-1;
+
+        wait=0;
+        held=0;
+        timeout=0;
+
+        owner=null;
+        world=null;
+
+        controlsUse=false;
+    }
+
+    private static void finish(
+        Minecraft mc,
+        boolean restore,
+        String result
+    ) {
+        stopUse(mc);
+
+        if (restore &&
+            mc.player!=null &&
+            mc.player==owner &&
+            mc.level==world &&
+            original>=0 &&
+            mc.player.getInventory()
+                .getSelectedSlot()==expected) {
+
+            select(mc,original);
+        }
+
+        reset();
+
+        if (result!=null) {
+            message(result);
+        }
+    }
+
+    public static void cancel(
+        Minecraft mc
+    ) {
+        if (!busy()) return;
+
+        finish(
+            mc,
+            true,
+            "SpearSwap остановлен"
+        );
+    }
+
+    public static void start(
+        Minecraft mc
+    ) {
+        if (busy() ||
+            mc.player==null ||
+            mc.level==null ||
+            mc.gameMode==null ||
+            mc.screen!=null ||
+            mc.isPaused()) {
+
+            return;
+        }
+
+        if (!mc.player.isAlive() ||
+            mc.player.isSpectator() ||
+            mc.player.isUsingItem() ||
+            mc.options.keyUse.isDown()) {
+
+            message("Освободи руку и ПКМ");
+            return;
+        }
+
+        int foundSpear=findSpear(mc);
+
+        if (foundSpear<0) {
+            message("Нет копья в хотбаре");
+            return;
+        }
+
+        int foundMace=findMace(mc);
+
+        actionMode=StellarConfig.spearMode;
+
+        if (actionMode!=0 && foundMace<0) {
+            message("Нет булавы в хотбаре");
+            return;
+        }
+
+        owner=mc.player;
+        world=mc.level;
+
+        original=mc.player
+            .getInventory()
+            .getSelectedSlot();
+
+        spear=foundSpear;
+        mace=foundMace;
+
+        select(mc,spear);
+
+        stage=Stage.EQUIP;
+
+        wait=2;
+        timeout=0;
+        held=0;
+
+        message("Копьё выбрано");
+    }
+
+    public static void tick(
+        Minecraft mc
+    ) {
+        if (!busy()) return;
+
+        if (mc.player==null ||
+            mc.level==null ||
+            mc.gameMode==null ||
+            mc.player!=owner ||
+            mc.level!=world) {
+
+            stopUse(mc);
+            reset();
+            return;
+        }
+
+        if (!mc.player.isAlive() ||
+            mc.player.isSpectator() ||
+            mc.screen!=null ||
+            mc.isPaused() ||
+            !StellarConfig.active[1]) {
+
+            cancel(mc);
+            return;
+        }
+
+        if (mc.player.getInventory()
+            .getSelectedSlot()!=expected) {
+
+            finish(
+                mc,false,
+                "Ручная смена предмета"
+            );
+
+            return;
+        }
+
+        timeout++;
+
+        if (timeout>160) {
+            finish(
+                mc,true,
+                "Превышено время ожидания"
+            );
+
+            return;
+        }
+
+        if (wait>0) {
+            wait--;
+            return;
+        }
+
+        switch (stage) {
+
+            case EQUIP -> {
+                if (!isSpear(mc,spear)) {
+                    finish(
+                        mc,true,
+                        "Копьё недоступно"
+                    );
+                    return;
+                }
+
+                if (actionMode==1) {
+                    if (mc.options.keyUse.isDown()) {
+                        finish(
+                            mc,true,
+                            "Отпусти ПКМ"
+                        );
+                        return;
+                    }
+
+                    controlsUse=true;
+
+                    mc.options.keyUse.setDown(true);
+
+                    mc.gameMode.useItem(
+                        mc.player,
+                        InteractionHand.MAIN_HAND
+                    );
+
+                    if (!mc.player.isUsingItem()) {
+                        finish(
+                            mc,true,
+                            "Копьё не начало использование"
+                        );
+                        return;
+                    }
+
+                    stage=Stage.HOLD;
+
+                    held=0;
+
+                    message("Использование копья");
+
+                } else {
+                    stage=Stage.READY;
+
+                    message("Подготовка выпада");
+                }
+            }
+
+            case READY -> {
+                if (!isSpear(mc,spear)) {
+                    finish(
+                        mc,true,
+                        "Копьё потеряно"
+                    );
+                    return;
+                }
+
+                if (StellarConfig.spearReady &&
+                    mc.player.getAttackStrengthScale(
+                        0.0f
+                    )<0.99f) {
+
+                    message(
+                        "Восстановление атаки"
+                    );
+
+                    return;
+                }
+
+                ((MinecraftInvoker)(Object)mc)
+                    .nova$startAttack();
+
+                message("Атака копьём");
+
+                wait=Math.max(
+                    1,StellarConfig.delay[1]
+                );
+
+                stage=actionMode==0
+                    ? Stage.FINISH
+                    : Stage.MACE;
+            }
+
+            case HOLD -> {
+                if (!isSpear(mc,spear) ||
+                    !mc.player.isUsingItem() ||
+                    mc.player.getUsedItemHand()
+                        !=InteractionHand.MAIN_HAND) {
+
+                    finish(
+                        mc,true,
+                        "Использование прервано"
+                    );
+
+                    return;
+                }
+
+                mc.options.keyUse.setDown(true);
+
+                held++;
+
+                int percent=Math.min(
+                    100,
+                    held*100/Math.max(
+                        1,StellarConfig.spearHold
+                    )
+                );
+
+                message(
+                    "Копьё: "+percent+"%"
+                );
+
+                if (held>=StellarConfig.spearHold) {
+                    stage=Stage.RELEASE;
+                }
+            }
+
+            case RELEASE -> {
+                stopUse(mc);
+
+                message("Использование завершено");
+
+                stage=Stage.MACE;
+                wait=0;
+            }
+
+            case MACE -> {
+                if (mace<0 ||
+                    !mc.player.getInventory()
+                        .getItem(mace)
+                        .is(Items.MACE)) {
+
+                    mace=findMace(mc);
+                }
+
+                if (mace<0) {
+                    finish(
+                        mc,true,
+                        "Булава не найдена"
+                    );
+
+                    return;
+                }
+
+                select(mc,mace);
+
+                if (actionMode==1) {
+                    finish(
+                        mc,false,
+                        "Булава выбрана"
+                    );
+
+                    return;
+                }
+
+                message("Переключение на булаву");
+
+                stage=Stage.ATTACK;
+                wait=1;
+            }
+
+            case ATTACK -> {
+                if (!mc.player.getInventory()
+                    .getItem(expected)
+                    .is(Items.MACE)) {
+
+                    finish(
+                        mc,true,
+                        "Булава недоступна"
+                    );
+
+                    return;
+                }
+
+                if (mc.hitResult
+                    instanceof EntityHitResult hit &&
+                    hit.getEntity()
+                    instanceof LivingEntity living &&
+                    living.isAlive()) {
+
+                    ((MinecraftInvoker)(Object)mc)
+                        .nova$startAttack();
+
+                    message("Атака булавой");
+                } else {
+                    message("Нет цели для булавы");
+                }
+
+                stage=Stage.FINISH;
+                wait=2;
+            }
+
+            case FINISH -> {
+                finish(
+                    mc,
+                    StellarConfig.restore[1],
+                    "SpearSwap завершён"
+                );
+            }
+
+            default -> {
+                finish(mc,true,"Остановлено");
+            }
+        }
+    }
+}
+''')
+
+# ============================================================
+# CONNECT SPEAR CONTROLLER
+# ============================================================
+
+macros = e_read("NovaMacros.java")
+
+macros = e_replace(
+    macros,
+    "public static String status() {",
+    r'''
+    public static String status() {
+
+        String spearMessage=NovaSpear.status();
+
+        if (!spearMessage.isEmpty()) {
+            return spearMessage;
+        }
+''',
+    "spear status"
+)
+
+macros = e_replace(
+    macros,
+    "public static void tick(Minecraft mc) {",
+    r'''
+    public static void tick(Minecraft mc) {
+
+        NovaSpear.tick(mc);
+''',
+    "spear tick"
+)
+
+macros = e_replace(
+    macros,
+    "boolean busy=running>=0;",
+    "boolean busy=running>=0 || NovaSpear.busy();",
+    "macro mutual exclusion"
+)
+
+macros = e_replace(
+    macros,
+    "start(mc,i);",
+    r'''
+                if (!NovaSpear.busy()) {
+                    if (i==1) {
+                        NovaSpear.start(mc);
+                    } else {
+                        start(mc,i);
+                    }
+                }
+''',
+    "spear activation"
+)
+
+e_save("NovaMacros.java", macros)
+
+# ============================================================
+# SPEAR SETTINGS SCREEN
+# ============================================================
+
+stellar = e_read("StellarScreen.java")
+
+stellar = e_replace(
+    stellar,
+    "this.parent=parent;",
+    r'''
+        this.parent=parent;
+''',
+    "parent screen"
+)
+
+stellar = e_replace(
+    stellar,
+    "private int left() {",
+    r'''
+    public StellarScreen(Screen parent,int initialTab) {
+        this(parent);
+
+        tab=Math.max(
+            0,Math.min(2,initialTab)
+        );
+    }
+
+    private int left() {''',
+    "direct tabs"
+)
+
+stellar = stellar.replace(
+    '"STELLAR"',
+    '"ECLIPSE"'
+)
+
+stellar = stellar.replace(
+    '"NOVA Visuals 0.9.0"',
+    '"NOVA Visuals 0.9.5"'
+)
+
+stellar = stellar.replace(
+    '"STELLAR EDITION"',
+    '"ECLIPSE EDITION"'
+)
+
+stellar = stellar.replace(
+    '"Выпад или копьё + булава"',
+    '"Использование копья и булава"'
+)
+
+stellar = e_replace(
+    stellar,
+    "int id=selected;",
+    r'''
+        int id=selected;
+
+        if (id==1) {
+            renderSpear(g,x,y);
+            return;
+        }
+''',
+    "spear settings render"
+)
+
+stellar = e_replace(
+    stellar,
+    "int id=selected;\n\n                if (hit(",
+    r'''int id=selected;
+
+                if (id==1) {
+                    clickSpear(mx,my,x,y);
+                    StellarConfig.save();
+                    return true;
+                }
+
+                if (hit(''',
+    "spear settings click"
+)
+
+stellar = e_append(stellar, r'''
+
+    private String spearModeName() {
+        return switch (StellarConfig.spearMode) {
+            case 1 -> "ПКМ > Булава";
+            case 2 -> "Выпад > Булава";
+            default -> "Выпад";
+        };
+    }
+
+    private void renderSpear(
+        GuiGraphics g,
+        int x,int y
+    ) {
+        panel(
+            g,x+101,y+38,
+            203,180
+        );
+
+        text(
+            g,"SpearSwap",
+            x+110,y+47,
+            ui(0)
+        );
+
+        button(
+            g,x+250,y+42,
+            45,"Назад",false
+        );
+
+        text(
+            g,"Клавиша",
+            x+110,y+69,WHITE
+        );
+
+        button(
+            g,x+196,y+63,
+            99,
+            binding==1
+                ? "Нажми кнопку"
+                : keyName(StellarConfig.keys[1]),
+            binding==1
+        );
+
+        text(
+            g,"Режим",
+            x+110,y+93,MUTED
+        );
+
+        button(
+            g,x+167,y+87,
+            128,
+            spearModeName(),
+            true
+        );
+
+        if (StellarConfig.spearMode==1) {
+            text(
+                g,
+                "Удержание: "
+                    +(StellarConfig.spearHold*50)
+                    +" мс",
+                x+110,y+116,
+                WHITE
+            );
+
+            bar(
+                g,x+111,y+130,
+                181,
+                (StellarConfig.spearHold-3)/57.0,
+                ui(0)
+            );
+
+            rounded(
+                g,x+109,y+146,
+                186,28,5,
+                alpha(ui(0),20)
+            );
+
+            text(
+                g,
+                "Использует копьё, затем",
+                x+115,y+151,
+                WHITE
+            );
+
+            text(
+                g,
+                "оставляет булаву в руке",
+                x+115,y+163,
+                ui(0)
+            );
+
+        } else {
+            text(
+                g,
+                "Задержка: "
+                    +(StellarConfig.delay[1]*50)
+                    +" мс",
+                x+110,y+116,WHITE
+            );
+
+            bar(
+                g,x+111,y+130,
+                181,
+                (StellarConfig.delay[1]-1)/9.0,
+                ui(0)
+            );
+
+            text(
+                g,"Вернуть предмет",
+                x+110,y+146,WHITE
+            );
+
+            toggle(
+                g,x+273,y+144,
+                StellarConfig.restore[1] ? 1 : 0,
+                ui(0)
+            );
+
+            text(
+                g,"Ждать восстановления",
+                x+110,y+166,WHITE
+            );
+
+            toggle(
+                g,x+273,y+164,
+                StellarConfig.spearReady ? 1 : 0,
+                ui(0)
+            );
+        }
+
+        text(
+            g,"Нужные предметы - в хотбаре",
+            x+110,y+195,
+            MUTED
+        );
+    }
+
+    private void clickSpear(
+        double mx,double my,
+        int x,int y
+    ) {
+        if (hit(
+            mx,my,x+250,y+42,45,19
+        )) {
+            selected=-1;
+            return;
+        }
+
+        if (hit(
+            mx,my,x+196,y+63,99,19
+        )) {
+            binding=1;
+            return;
+        }
+
+        if (hit(
+            mx,my,x+167,y+87,128,19
+        )) {
+            StellarConfig.spearMode=
+                (StellarConfig.spearMode+1)%3;
+
+            return;
+        }
+
+        if (hit(
+            mx,my,x+106,y+124,191,16
+        )) {
+            if (StellarConfig.spearMode==1) {
+                StellarConfig.spearHold=slider(
+                    mx,x+111,3,60
+                );
+            } else {
+                StellarConfig.delay[1]=slider(
+                    mx,x+111,1,10
+                );
+            }
+        }
+
+        if (StellarConfig.spearMode!=1) {
+            if (hit(
+                mx,my,x+106,y+140,190,19
+            )) {
+                StellarConfig.restore[1]=
+                    !StellarConfig.restore[1];
+            }
+
+            if (hit(
+                mx,my,x+106,y+160,190,19
+            )) {
+                StellarConfig.spearReady=
+                    !StellarConfig.spearReady;
+            }
+        }
+    }
+''')
+
+e_save("StellarScreen.java", stellar)
+
+# ============================================================
+# NEW MAIN MENU
+# ============================================================
+
+screen = e_read("NovaScreen.java")
+
+screen = e_replace(
+    screen,
+    "private static final int W=314;",
+    r'''
+    private static final int W=314;
+
+    private boolean dashboard() {
+        return selected<0 &&
+            editor<0 &&
+            category>=0 &&
+            category<7;
+    }
+
+    private int dashboardWidth() {
+        return Math.max(
+            314,
+            Math.min(430,width-16)
+        );
+    }
+
+    private int dashboardHeight() {
+        return Math.max(
+            226,
+            Math.min(286,height-12)
+        );
+    }
+
+    private int dashLeft() {
+        return (width-dashboardWidth())/2;
+    }
+
+    private int dashTop() {
+        int offset=0;
+
+        if (animations) {
+            double progress=Math.min(
+                1,
+                (System.currentTimeMillis()-opened)
+                    /230.0
+            );
+
+            offset=(int)(
+                10*Math.pow(1-progress,3)
+            );
+        }
+
+        return (height-dashboardHeight())/2+offset;
+    }
+''',
+    "dashboard dimensions"
+)
+
+screen = e_replace(
+    screen,
+    "int accent=ui(0);",
+    r'''
+        int accent=ui(0);
+
+        if (dashboard()) {
+            drawDashboard(
+                g,mx,my,ease
+            );
+            return;
+        }
+''',
+    "new main dashboard"
+)
+
+screen = e_replace(
+    screen,
+    "int mb=event.button();",
+    r'''
+        int mb=event.button();
+
+        if (dashboard()) {
+            return clickDashboard(
+                mx,my,mb
+            );
+        }
+''',
+    "new dashboard click"
+)
+
+screen = screen.replace(
+    '"STELLAR"',
+    '"ECLIPSE"'
+)
+
+screen = screen.replace(
+    '"STELLAR  /  Правый Shift"',
+    '"ECLIPSE  /  Правый Shift"'
+)
+
+screen = screen.replace(
+    '0x080912',
+    '0x090A0F'
+)
+
+screen = e_append(screen, r'''
+
+    // ========================================================
+    // ECLIPSE DESCRIPTIONS
+    // ========================================================
+
+    private static final String[] DESCRIPTIONS={
+        "Эффекты при атаке",
+        "Здоровье противника",
+        "Реакция на урон",
+        "Кольцо вокруг цели",
+        "Эффект критического удара",
+
+        "Волны под ногами",
+        "Световая лента",
+        "Эффект касания земли",
+        "Частицы движения",
+        "Следы на поверхности",
+        "Двойная спираль",
+
+        "Эффект гибели",
+        "Восстановление HP",
+        "Предупреждение об HP",
+        "Энергия вокруг игрока",
+
+        "Внешний вид прицела",
+        "Подсветка границ",
+        "Центральная точка",
+        "Огни вокруг игрока",
+
+        "Ночные частицы",
+        "Декоративный снег",
+        "Магические искры",
+        "Дымка у поверхности",
+
+        "Кольцо над головой",
+        "Модели крыльев",
+        "Корона, шляпа, рога",
+        "Орбита кристаллов",
+        "Гранёное сердце",
+        "Кристальная спираль",
+
+        "NOVA, FPS и пинг",
+        "Активные функции",
+        "Нажатые клавиши",
+        "Положение в мире",
+        "Прочность предметов",
+        "Активные эффекты",
+        "Скорость движения",
+        "Текущее время",
+        "Панель здоровья"
+    };
+
+    private void drawDashboard(
+        GuiGraphics g,
+        int mx,int my,
+        float ease
+    ) {
+        int x=dashLeft();
+        int y=dashTop();
+
+        int w=dashboardWidth();
+        int h=dashboardHeight();
+
+        int accent=ui(0);
+
+        NovaWallpaper.draw(
+            g,width,height
+        );
+
+        if (shadows) {
+            rounded(
+                g,x-5,y+4,
+                w+10,h+6,
+                15,0x35000000
+            );
+
+            rounded(
+                g,x-2,y+2,
+                w+4,h+4,
+                13,0x55000000
+            );
+        }
+
+        rounded(
+            g,x-1,y-1,
+            w+2,h+2,
+            12,alpha(accent,80)
+        );
+
+        rounded(
+            g,x,y,w,h,
+            11,
+            alpha(
+                0x090A10,
+                Math.min(
+                    255,
+                    160+opacity*95/100
+                )
+            )
+        );
+
+        int sidebar=101;
+
+        rounded(
+            g,x+5,y+5,
+            sidebar-7,h-10,
+            9,0xEA101119
+        );
+
+        g.fill(
+            x+sidebar,y+16,
+            x+sidebar+1,y+h-16,
+            0x22FFFFFF
+        );
+
+        // Brand
+
+        if (shadows) {
+            glow(
+                g,x+13,y+12,
+                22,22,accent
+            );
+        }
+
+        rounded(
+            g,x+13,y+12,
+            22,22,6,
+            alpha(accent,32)
+        );
+
+        logo(
+            g,x+24,y+23,
+            accent
+        );
+
+        text(
+            g,"NOVA",
+            x+41,y+13,
+            WHITE
+        );
+
+        text(
+            g,"ECLIPSE",
+            x+41,y+25,
+            accent
+        );
+
+        g.fill(
+            x+14,y+40,
+            x+88,y+41,
+            0x24FFFFFF
+        );
+
+        int navStep=Math.max(
+            14,
+            Math.min(
+                19,
+                (h-65)/11
+            )
+        );
+
+        // Navigation
+
+        for (int i=0;i<11;i++) {
+            int by=y+45+i*navStep;
+
+            int bh=navStep-1;
+
+            boolean active=i==category;
+
+            boolean over=inside(
+                mx,my,
+                x+9,by,
+                85,bh
+            );
+
+            if (active) {
+                rounded(
+                    g,x+9,by,
+                    85,bh,5,
+                    alpha(accent,33)
+                );
+
+                rounded(
+                    g,x+9,by+3,
+                    2,bh-6,
+                    1,accent
+                );
+
+            } else if (over) {
+                rounded(
+                    g,x+9,by,
+                    85,bh,5,
+                    0x16FFFFFF
+                );
+            }
+
+            int color=active
+                ? accent
+                : over ? WHITE : MUTED;
+
+            int offset=(bh-9)/2;
+
+            if (i<9) {
+                celestialCategory(
+                    g,x+16,by+offset,
+                    i,color
+                );
+            } else {
+                if (i==9) {
+                    rounded(
+                        g,x+15,by+offset,
+                        10,8,2,color
+                    );
+
+                    rounded(
+                        g,x+16,by+offset+1,
+                        8,6,1,0xFF12131C
+                    );
+
+                    g.fill(
+                        x+18,by+offset+4,
+                        x+22,by+offset+5,
+                        color
+                    );
+                } else {
+                    rounded(
+                        g,x+15,by+offset,
+                        10,8,2,color
+                    );
+
+                    rounded(
+                        g,x+16,by+offset+1,
+                        8,6,1,0xFF12131C
+                    );
+
+                    g.fill(
+                        x+18,by+offset+2,
+                        x+20,by+offset+4,
+                        color
+                    );
+                }
+            }
+
+            String name=i<9
+                ? CATEGORIES[i]
+                : i==9
+                ? "Макросы"
+                : "Обои";
+
+            text(
+                g,
+                fit(name,63),
+                x+29,by+offset+1,
+                color
+            );
+        }
+
+        text(
+            g,
+            "v"+VERSION,
+            x+15,y+h-15,
+            0xFF818298
+        );
+
+        // Content header
+
+        int contentX=x+111;
+        int contentW=w-122;
+
+        int[] list=MODULES[category];
+
+        int activeCount=0;
+
+        for (int id:list) {
+            if (enabled[id]) {
+                activeCount++;
+            }
+        }
+
+        text(
+            g,
+            CATEGORIES[category],
+            contentX,y+16,
+            WHITE
+        );
+
+        String counter=
+            activeCount+" / "+list.length;
+
+        int counterW=
+            NovaRender.width(counter)+18;
+
+        rounded(
+            g,
+            contentX+contentW-counterW,
+            y+10,
+            counterW,19,
+            5,alpha(accent,23)
+        );
+
+        text(
+            g,counter,
+            contentX+contentW-counterW+9,
+            y+16,
+            accent
+        );
+
+        g.fill(
+            contentX,y+35,
+            contentX+contentW,
+            y+36,
+            0x22FFFFFF
+        );
+
+        rounded(
+            g,contentX,y+34,
+            36,2,1,
+            accent
+        );
+
+        // Cards
+
+        int gap=6;
+
+        int cardW=(contentW-gap)/2;
+
+        int rows=(list.length+1)/2;
+
+        int available=h-69;
+
+        int cardH=Math.min(
+            48,
+            (available-(rows-1)*gap)
+                /Math.max(1,rows)
+        );
+
+        for (int i=0;i<list.length;i++) {
+            int id=list[i];
+
+            int bx=contentX+
+                (i%2)*(cardW+gap);
+
+            int by=y+45+
+                (i/2)*(cardH+gap);
+
+            boolean over=inside(
+                mx,my,
+                bx,by,
+                cardW,cardH
+            );
+
+            toggles[id]+=(
+                (enabled[id] ? 1 : 0)
+                -toggles[id]
+            )*ease;
+
+            hover[id]+=(
+                (over ? 1 : 0)
+                -hover[id]
+            )*ease;
+
+            int moduleColor=fx(id,0);
+
+            int border=enabled[id]
+                ? alpha(
+                    accent,
+                    72+(int)(hover[id]*70)
+                )
+                : alpha(
+                    0x88899E,
+                    28+(int)(hover[id]*65)
+                );
+
+            rounded(
+                g,bx,by,
+                cardW,cardH,
+                7,border
+            );
+
+            int shade=
+                18+(int)(hover[id]*11);
+
+            int bg=
+                0xFF000000
+                |(shade<<16)
+                |((shade+1)<<8)
+                |(shade+9);
+
+            rounded(
+                g,bx+1,by+1,
+                cardW-2,cardH-2,
+                6,bg
+            );
+
+            if (enabled[id]) {
+                rounded(
+                    g,bx+1,by+1,
+                    cardW-2,cardH-2,
+                    6,alpha(accent,13)
+                );
+
+                rounded(
+                    g,bx+2,by+7,
+                    2,cardH-14,
+                    1,accent
+                );
+            }
+
+            if (cardH>=39) {
+                text(
+                    g,
+                    fit(
+                        NAMES[id],
+                        cardW-17
+                    ),
+                    bx+8,by+6,
+                    enabled[id]
+                        ? WHITE
+                        : 0xFFC1C2D0
+                );
+
+                text(
+                    g,
+                    fit(
+                        DESCRIPTIONS[id],
+                        cardW-17
+                    ),
+                    bx+8,by+17,
+                    0xFF9293A5
+                );
+
+                rounded(
+                    g,bx+8,
+                    by+cardH-12,
+                    6,6,3,
+                    moduleColor
+                );
+
+                text(
+                    g,
+                    enabled[id]
+                        ? "Вкл"
+                        : "Выкл",
+                    bx+19,
+                    by+cardH-13,
+                    enabled[id]
+                        ? accent
+                        : MUTED
+                );
+
+                toggle(
+                    g,
+                    bx+cardW-27,
+                    by+cardH-15,
+                    toggles[id],
+                    accent
+                );
+
+            } else {
+                text(
+                    g,
+                    fit(
+                        NAMES[id],
+                        cardW-15
+                    ),
+                    bx+7,by+4,
+                    enabled[id]
+                        ? WHITE
+                        : MUTED
+                );
+
+                rounded(
+                    g,bx+8,
+                    by+cardH-10,
+                    5,5,2,
+                    moduleColor
+                );
+
+                toggle(
+                    g,
+                    bx+cardW-26,
+                    by+cardH-13,
+                    toggles[id],
+                    accent
+                );
+            }
+        }
+
+        // Footer
+
+        g.fill(
+            contentX,y+h-20,
+            contentX+contentW,
+            y+h-19,
+            0x1EFFFFFF
+        );
+
+        String hint=
+            "ЛКМ: включить  /  ПКМ: настройки";
+
+        text(
+            g,
+            fit(hint,contentW),
+            contentX,y+h-13,
+            0xFF86879B
+        );
+    }
+
+    private boolean clickDashboard(
+        double mx,
+        double my,
+        int mb
+    ) {
+        int x=dashLeft();
+        int y=dashTop();
+
+        int w=dashboardWidth();
+        int h=dashboardHeight();
+
+        int navStep=Math.max(
+            14,
+            Math.min(
+                19,
+                (h-65)/11
+            )
+        );
+
+        for (int i=0;i<11;i++) {
+            int by=y+45+i*navStep;
+
+            if (inside(
+                mx,my,
+                x+9,by,
+                85,navStep-1
+            )) {
+                if (i==9 || i==10) {
+                    if (minecraft!=null) {
+                        minecraft.setScreen(
+                            new StellarScreen(
+                                this,
+                                i==9 ? 0 : 1
+                            )
+                        );
+                    }
+
+                    return true;
+                }
+
+                category=i;
+                rememberedCategory=i;
+
+                selected=-1;
+                editor=-1;
+
+                return true;
+            }
+        }
+
+        int[] list=MODULES[category];
+
+        int contentX=x+111;
+        int contentW=w-122;
+
+        int gap=6;
+
+        int cardW=(contentW-gap)/2;
+
+        int rows=(list.length+1)/2;
+
+        int available=h-69;
+
+        int cardH=Math.min(
+            48,
+            (available-(rows-1)*gap)
+                /Math.max(1,rows)
+        );
+
+        for (int i=0;i<list.length;i++) {
+            int id=list[i];
+
+            int bx=contentX+
+                (i%2)*(cardW+gap);
+
+            int by=y+45+
+                (i/2)*(cardH+gap);
+
+            if (inside(
+                mx,my,
+                bx,by,
+                cardW,cardH
+            )) {
+                if (mb==0) {
+                    enabled[id]=!enabled[id];
+
+                    NovaHud.notify(
+                        NAMES[id]+(
+                            enabled[id]
+                                ? " включено"
+                                : " выключено"
+                        )
+                    );
+
+                    NovaConfig.save();
+                }
+
+                if (mb==1) {
+                    selected=id;
+                    editor=-1;
+                }
+
+                if (mb==2) {
+                    if (!custom[id]) {
+                        colors[id+4]=
+                            colors[group(id)];
+
+                        rainbow[id+4]=
+                            rainbow[group(id)];
+                    }
+
+                    custom[id]=true;
+                    selected=id;
+                    editor=id+4;
+
+                    NovaConfig.save();
+                }
+
+                return true;
+            }
+        }
+
+        return true;
+    }
+''')
+
+e_save("NovaScreen.java", screen)
+
+# ============================================================
+# STARTUP MESSAGE
+# ============================================================
+
+client = e_read("NovaClient.java")
+
+client = client.replace(
+    "STELLAR 0.9.0",
+    "ECLIPSE 0.9.5"
+)
+
+e_save("NovaClient.java", client)
+
+# ============================================================
+# VALIDATION
+# ============================================================
+
+required_files = [
+    "NovaClient.java",
+    "NovaConfig.java",
+    "NovaHud.java",
+    "NovaScreen.java",
+    "NovaRender.java",
+    "NovaWorldRenderer.java",
+    "NovaSpear.java",
+    "NovaMacros.java",
+    "StellarConfig.java",
+    "StellarScreen.java",
+    "NovaWallpaper.java"
+]
+
+for name in required_files:
+    source = e_read(name)
+
+    if not source.strip():
+        raise RuntimeError(
+            "Empty Java file: " + name
+        )
+
+    if source.count("{") != source.count("}"):
+        raise RuntimeError(
+            "Unbalanced Java braces: " + name
+        )
+
+    print(
+        "[ECLIPSE]",
+        name,
+        len(source.splitlines()),
+        "lines"
+    )
+
+print("========================================")
+print("NOVA VISUALS 0.9.5 ECLIPSE")
+print("New dashboard interface")
+print("Dedicated macro and wallpaper navigation")
+print("Spear use controller")
+print("Automatic mace selection")
+print("Three spear modes")
+print("Source generation complete")
+print("Ready for Gradle compilation")
+print("========================================")
