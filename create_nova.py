@@ -6787,3 +6787,2171 @@ print("Updated Russian interface")
 print("Armor HUD with item icons")
 print("Ready for Gradle compilation")
 print("========================================")
+
+
+# ============================================================
+# NOVA VISUALS 0.9.0 STELLAR
+# Requires NOVA 0.8.0 CELESTIAL
+# Minecraft 1.21.11 Fabric
+# ============================================================
+
+from pathlib import Path
+import json
+
+print("[STELLAR] Installing NOVA Visuals 0.9.0")
+
+sroot = Path("NOVA-Visuals")
+sjava = sroot / "src/main/java/dev/nova"
+sresources = sroot / "src/main/resources"
+
+
+def stellar_read(name):
+    return (sjava / name).read_text(encoding="utf-8")
+
+
+def stellar_save(name, source):
+    path = sjava / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    path.write_text(
+        source.strip() + "\n",
+        encoding="utf-8"
+    )
+
+
+def stellar_replace(source, old, new, label):
+    if old not in source:
+        raise RuntimeError(
+            "[STELLAR] Missing source marker: " + label
+        )
+
+    return source.replace(old, new, 1)
+
+
+# ============================================================
+# METADATA
+# ============================================================
+
+metadata_path = sresources / "fabric.mod.json"
+
+metadata = json.loads(
+    metadata_path.read_text(encoding="utf-8")
+)
+
+metadata["version"] = "0.9.0"
+
+metadata["description"] = (
+    "STELLAR - Visual customization and personal controls"
+)
+
+mixins = metadata.setdefault("mixins", [])
+
+if "novavisuals.mixins.json" not in mixins:
+    mixins.append("novavisuals.mixins.json")
+
+metadata_path.write_text(
+    json.dumps(
+        metadata,
+        indent=4,
+        ensure_ascii=False
+    ),
+    encoding="utf-8"
+)
+
+mixin_config = {
+    "required": True,
+    "package": "dev.nova.mixin",
+    "compatibilityLevel": "JAVA_21",
+    "client": [
+        "MinecraftInvoker"
+    ],
+    "injectors": {
+        "defaultRequire": 1
+    }
+}
+
+(sresources / "novavisuals.mixins.json").write_text(
+    json.dumps(mixin_config, indent=4),
+    encoding="utf-8"
+)
+
+config = stellar_read("NovaConfig.java")
+
+config = config.replace(
+    'VERSION = "0.8.0"',
+    'VERSION = "0.9.0"'
+)
+
+stellar_save("NovaConfig.java", config)
+
+# ============================================================
+# VANILLA ATTACK INVOKER
+# ============================================================
+
+stellar_save("mixin/MinecraftInvoker.java", r'''
+package dev.nova.mixin;
+
+import net.minecraft.client.Minecraft;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+@Mixin(Minecraft.class)
+public interface MinecraftInvoker {
+
+    @Invoker("startAttack")
+    boolean nova$startAttack();
+}
+''')
+
+# ============================================================
+# STELLAR SETTINGS
+# ============================================================
+
+stellar_save("StellarConfig.java", r'''
+package dev.nova;
+
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.Properties;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+public final class StellarConfig {
+
+    public static final Path DIRECTORY =
+        FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("NOVA");
+
+    public static final Path WALLPAPERS =
+        DIRECTORY.resolve("wallpapers");
+
+    public static final Path CONFIGS =
+        DIRECTORY.resolve("configs");
+
+    public static final Path SOUNDS =
+        DIRECTORY.resolve("sounds");
+
+    private static final Path FILE =
+        DIRECTORY.resolve("stellar.properties");
+
+    public static final String[] NAMES = {
+        "MaceSwap",
+        "SpearSwap",
+        "ShieldBreak"
+    };
+
+    public static final boolean[] active = {
+        false,false,false
+    };
+
+    public static final boolean[] restore = {
+        true,true,true
+    };
+
+    public static final int[] keys = {
+        -1,-1,-1
+    };
+
+    public static final int[] delay = {
+        2,3,3
+    };
+
+    public static int spearMode=0;
+
+    public static boolean fallCheck=true;
+
+    public static int fallHeight=2;
+
+    public static boolean wallpaperEnabled=false;
+
+    public static int darkness=55;
+
+    public static String wallpaper="";
+
+    public static boolean macroStatus=true;
+
+    private static int number(
+        Properties p,
+        String name,
+        int fallback,
+        int min,
+        int max
+    ) {
+        try {
+            int v=Integer.parseInt(
+                p.getProperty(name,""+fallback)
+            );
+
+            return Math.max(
+                min,Math.min(max,v)
+            );
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    public static void load() {
+        try {
+            Files.createDirectories(DIRECTORY);
+            Files.createDirectories(WALLPAPERS);
+            Files.createDirectories(CONFIGS);
+            Files.createDirectories(SOUNDS);
+
+            if (!Files.exists(FILE)) {
+                save();
+                return;
+            }
+
+            Properties p=new Properties();
+
+            try (var input=Files.newInputStream(FILE)) {
+                p.load(input);
+            }
+
+            for (int i=0;i<3;i++) {
+                active[i]=Boolean.parseBoolean(
+                    p.getProperty("active."+i,"false")
+                );
+
+                restore[i]=Boolean.parseBoolean(
+                    p.getProperty("restore."+i,"true")
+                );
+
+                keys[i]=number(
+                    p,"key."+i,-1,-1,348
+                );
+
+                delay[i]=number(
+                    p,"delay."+i,delay[i],1,10
+                );
+            }
+
+            spearMode=number(
+                p,"spearMode",0,0,1
+            );
+
+            fallHeight=number(
+                p,"fallHeight",2,1,20
+            );
+
+            fallCheck=Boolean.parseBoolean(
+                p.getProperty("fallCheck","true")
+            );
+
+            wallpaperEnabled=Boolean.parseBoolean(
+                p.getProperty("wallpaperEnabled","false")
+            );
+
+            darkness=number(
+                p,"darkness",55,0,100
+            );
+
+            wallpaper=p.getProperty(
+                "wallpaper",""
+            );
+
+            macroStatus=Boolean.parseBoolean(
+                p.getProperty("macroStatus","true")
+            );
+
+        } catch (Exception e) {
+            System.err.println(
+                "[NOVA] Settings error: "+e
+            );
+        }
+    }
+
+    public static void save() {
+        try {
+            Files.createDirectories(DIRECTORY);
+
+            Properties p=new Properties();
+
+            for (int i=0;i<3;i++) {
+                p.setProperty(
+                    "active."+i,
+                    ""+active[i]
+                );
+
+                p.setProperty(
+                    "restore."+i,
+                    ""+restore[i]
+                );
+
+                p.setProperty(
+                    "key."+i,
+                    ""+keys[i]
+                );
+
+                p.setProperty(
+                    "delay."+i,
+                    ""+delay[i]
+                );
+            }
+
+            p.setProperty(
+                "spearMode",""+spearMode
+            );
+
+            p.setProperty(
+                "fallHeight",""+fallHeight
+            );
+
+            p.setProperty(
+                "fallCheck",""+fallCheck
+            );
+
+            p.setProperty(
+                "wallpaperEnabled",
+                ""+wallpaperEnabled
+            );
+
+            p.setProperty(
+                "wallpaper",wallpaper
+            );
+
+            p.setProperty(
+                "darkness",""+darkness
+            );
+
+            p.setProperty(
+                "macroStatus",""+macroStatus
+            );
+
+            try (var out=Files.newOutputStream(FILE)) {
+                p.store(out,"NOVA STELLAR");
+            }
+
+        } catch (Exception e) {
+            System.err.println(
+                "[NOVA] Save error: "+e
+            );
+        }
+    }
+}
+''')
+
+# ============================================================
+# MACRO ENGINE
+# ============================================================
+
+stellar_save("NovaMacros.java", r'''
+package dev.nova;
+
+import org.lwjgl.glfw.GLFW;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.EntityHitResult;
+
+import dev.nova.mixin.MinecraftInvoker;
+
+public final class NovaMacros {
+
+    private static final boolean[] previous = {
+        false,false,false
+    };
+
+    private static int running=-1;
+
+    private static int originalSlot=-1;
+    private static int selectedSlot=-1;
+
+    private static int firstSlot=-1;
+    private static int secondSlot=-1;
+
+    private static int stage=0;
+    private static int wait=0;
+
+    private static LivingEntity lockedTarget;
+
+    private static Object owner;
+    private static Object world;
+
+    private static String status="";
+    private static long statusTime;
+
+    public static String status() {
+        if (!StellarConfig.macroStatus) {
+            return "";
+        }
+
+        if (System.currentTimeMillis()-statusTime>1800) {
+            return "";
+        }
+
+        return status;
+    }
+
+    private static void message(String text) {
+        status=text;
+        statusTime=System.currentTimeMillis();
+    }
+
+    private static int find(
+        Minecraft mc,
+        int type
+    ) {
+        if (mc.player==null) {
+            return -1;
+        }
+
+        var inventory=mc.player.getInventory();
+
+        for (int i=0;i<9;i++) {
+            ItemStack stack=inventory.getItem(i);
+
+            if (stack.isEmpty()) continue;
+
+            if (type==0 && stack.is(Items.MACE)) {
+                return i;
+            }
+
+            String id=BuiltInRegistries.ITEM
+                .getKey(stack.getItem())
+                .getPath();
+
+            if (type==1 &&
+                (id.endsWith("_spear")
+                || id.equals("spear"))) {
+
+                return i;
+            }
+
+            if (type==2 &&
+                id.endsWith("_axe")) {
+
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static LivingEntity target(
+        Minecraft mc
+    ) {
+        if (mc.hitResult instanceof EntityHitResult hit &&
+            hit.getEntity() instanceof LivingEntity living &&
+            living.isAlive() &&
+            living!=mc.player) {
+
+            return living;
+        }
+
+        return null;
+    }
+
+    private static void reset() {
+        running=-1;
+        originalSlot=-1;
+        selectedSlot=-1;
+        firstSlot=-1;
+        secondSlot=-1;
+        stage=0;
+        wait=0;
+        lockedTarget=null;
+
+        owner=null;
+        world=null;
+    }
+
+    private static void select(
+        Minecraft mc,
+        int slot
+    ) {
+        if (mc.player==null ||
+            slot<0 || slot>8) return;
+
+        mc.player.getInventory()
+            .setSelectedSlot(slot);
+
+        selectedSlot=slot;
+    }
+
+    private static void finish(
+        Minecraft mc,
+        String result
+    ) {
+        if (running>=0 &&
+            mc.player!=null &&
+            mc.player==owner &&
+            mc.level==world &&
+            originalSlot>=0 &&
+            StellarConfig.restore[running] &&
+            mc.player.getInventory()
+                .getSelectedSlot()==selectedSlot) {
+
+            select(mc,originalSlot);
+        }
+
+        if (result!=null && !result.isEmpty()) {
+            message(result);
+        }
+
+        reset();
+    }
+
+    private static boolean falling(
+        Minecraft mc
+    ) {
+        return mc.player!=null
+            && !mc.player.onGround()
+            && mc.player.getDeltaMovement().y<0
+            && mc.player.fallDistance
+                >=StellarConfig.fallHeight;
+    }
+
+    private static void start(
+        Minecraft mc,
+        int id
+    ) {
+        if (running!=-1 ||
+            mc.player==null ||
+            mc.level==null ||
+            mc.screen!=null) {
+
+            return;
+        }
+
+        if (!mc.player.isAlive() ||
+            mc.player.isSpectator() ||
+            mc.player.isUsingItem()) {
+
+            return;
+        }
+
+        int first=-1;
+        int second=-1;
+
+        LivingEntity hit=target(mc);
+
+        if (id==0) {
+            if (StellarConfig.fallCheck &&
+                !falling(mc)) {
+
+                message("Недостаточная высота падения");
+                return;
+            }
+
+            if (hit==null) {
+                message("Нет цели под прицелом");
+                return;
+            }
+
+            first=find(mc,0);
+
+            if (first<0) {
+                message("Булава не найдена");
+                return;
+            }
+        }
+
+        if (id==1) {
+            first=find(mc,1);
+
+            if (first<0) {
+                message("Копьё не найдено");
+                return;
+            }
+
+            if (StellarConfig.spearMode==1) {
+                second=find(mc,0);
+
+                if (second<0) {
+                    message("Булава не найдена");
+                    return;
+                }
+            }
+        }
+
+        if (id==2) {
+            if (hit==null ||
+                !hit.isBlocking()) {
+
+                message("Цель не блокирует удар");
+                return;
+            }
+
+            first=find(mc,2);
+            second=find(mc,0);
+
+            if (first<0) {
+                message("Топор не найден");
+                return;
+            }
+
+            if (second<0) {
+                message("Булава не найдена");
+                return;
+            }
+        }
+
+        if (first<0) return;
+
+        owner=mc.player;
+        world=mc.level;
+
+        originalSlot=mc.player
+            .getInventory()
+            .getSelectedSlot();
+
+        running=id;
+
+        firstSlot=first;
+        secondSlot=second;
+
+        lockedTarget=hit;
+
+        stage=0;
+        wait=1;
+
+        select(mc,firstSlot);
+
+        message(
+            StellarConfig.NAMES[id]
+            +" активирован"
+        );
+    }
+
+    private static void attack(
+        Minecraft mc
+    ) {
+        ((MinecraftInvoker)(Object)mc)
+            .nova$startAttack();
+    }
+
+    private static void advance(
+        Minecraft mc
+    ) {
+        if (running<0) return;
+
+        if (mc.player==null ||
+            mc.level==null ||
+            mc.player!=owner ||
+            mc.level!=world) {
+
+            reset();
+            return;
+        }
+
+        if (!mc.player.isAlive() ||
+            mc.player.isSpectator() ||
+            mc.screen!=null ||
+            mc.isPaused() ||
+            !StellarConfig.active[running]) {
+
+            finish(mc,"Макрос остановлен");
+            return;
+        }
+
+        if (mc.player.getInventory()
+            .getSelectedSlot()!=selectedSlot) {
+
+            reset();
+            message("Ручная смена предмета");
+            return;
+        }
+
+        if (wait>0) {
+            wait--;
+            return;
+        }
+
+        if (stage==0) {
+            if (running==0 &&
+                StellarConfig.fallCheck &&
+                !falling(mc)) {
+
+                finish(mc,"Падение завершено");
+                return;
+            }
+
+            if (running!=1 &&
+                target(mc)!=lockedTarget) {
+
+                finish(mc,"Цель потеряна");
+                return;
+            }
+
+            if (running==2 &&
+                !lockedTarget.isBlocking()) {
+
+                finish(mc,"Щит уже опущен");
+                return;
+            }
+
+            int type=running==0
+                ? 0
+                : running==1 ? 1 : 2;
+
+            if (find(mc,type)!=firstSlot) {
+                finish(mc,"Предмет изменён");
+                return;
+            }
+
+            attack(mc);
+
+            stage=1;
+            wait=StellarConfig.delay[running]-1;
+
+            return;
+        }
+
+        if (stage==1) {
+            if (secondSlot<0) {
+                finish(
+                    mc,
+                    StellarConfig.NAMES[running]
+                    +" завершён"
+                );
+                return;
+            }
+
+            if (find(mc,0)!=secondSlot) {
+                finish(mc,"Булава недоступна");
+                return;
+            }
+
+            select(mc,secondSlot);
+
+            stage=2;
+            wait=1;
+
+            return;
+        }
+
+        if (stage==2) {
+            LivingEntity hit=target(mc);
+
+            if (hit==null ||
+                (lockedTarget!=null &&
+                    hit!=lockedTarget)) {
+
+                finish(mc,"Нет цели для булавы");
+                return;
+            }
+
+            if (running==2 &&
+                hit.isBlocking()) {
+
+                finish(mc,"Щит остался активным");
+                return;
+            }
+
+            if (find(mc,0)!=secondSlot) {
+                finish(mc,"Булава недоступна");
+                return;
+            }
+
+            attack(mc);
+
+            stage=3;
+            wait=1;
+
+            return;
+        }
+
+        finish(
+            mc,
+            StellarConfig.NAMES[running]
+            +" завершён"
+        );
+    }
+
+    public static void tick(Minecraft mc) {
+        if (mc.player==null ||
+            mc.level==null) {
+
+            reset();
+
+            for (int i=0;i<3;i++) {
+                previous[i]=false;
+            }
+
+            return;
+        }
+
+        boolean busy=running>=0;
+
+        if (busy) {
+            advance(mc);
+        }
+
+        for (int i=0;i<3;i++) {
+            int key=StellarConfig.keys[i];
+
+            boolean down=
+                key>=32 &&
+                key<=GLFW.GLFW_KEY_LAST &&
+                GLFW.glfwGetKey(
+                    mc.getWindow().handle(),
+                    key
+                )==GLFW.GLFW_PRESS;
+
+            if (down &&
+                !previous[i] &&
+                !busy &&
+                running<0 &&
+                StellarConfig.active[i] &&
+                mc.screen==null &&
+                !mc.isPaused()) {
+
+                start(mc,i);
+            }
+
+            previous[i]=down;
+        }
+    }
+}
+''')
+
+# ============================================================
+# CUSTOM WALLPAPER SYSTEM
+# ============================================================
+
+stellar_save("NovaWallpaper.java", r'''
+package dev.nova;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Locale;
+
+import com.mojang.blaze3d.platform.NativeImage;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+
+public final class NovaWallpaper {
+
+    private static final Identifier ID =
+        Identifier.fromNamespaceAndPath(
+            "novavisuals",
+            "custom_wallpaper"
+        );
+
+    public static final ArrayList<Path> files =
+        new ArrayList<>();
+
+    private static DynamicTexture texture;
+
+    private static int imageWidth=1;
+    private static int imageHeight=1;
+
+    private static boolean loaded=false;
+
+    public static String message="";
+
+    public static void scan() {
+        files.clear();
+
+        try {
+            Files.createDirectories(
+                StellarConfig.WALLPAPERS
+            );
+
+            try (var stream=Files.list(
+                StellarConfig.WALLPAPERS
+            )) {
+                stream
+                    .filter(p ->
+                        Files.isRegularFile(p)
+                        && !Files.isSymbolicLink(p)
+                    )
+                    .filter(p ->
+                        p.getFileName()
+                            .toString()
+                            .toLowerCase(Locale.ROOT)
+                            .endsWith(".png")
+                    )
+                    .sorted()
+                    .limit(64)
+                    .forEach(files::add);
+            }
+
+        } catch (Exception e) {
+            message="Ошибка чтения папки";
+        }
+    }
+
+    public static void reload() {
+        scan();
+
+        Minecraft mc=Minecraft.getInstance();
+
+        if (texture!=null) {
+            mc.getTextureManager().release(ID);
+            texture=null;
+        }
+
+        loaded=true;
+
+        if (files.isEmpty()) {
+            message="Нет PNG в папке wallpapers";
+            return;
+        }
+
+        Path selected=null;
+
+        for (Path path:files) {
+            if (path.getFileName().toString()
+                .equals(StellarConfig.wallpaper)) {
+
+                selected=path;
+                break;
+            }
+        }
+
+        if (selected==null) {
+            selected=files.get(0);
+        }
+
+        StellarConfig.wallpaper=
+            selected.getFileName().toString();
+
+        NativeImage image=null;
+
+        try {
+            if (Files.size(selected)>
+                24L*1024L*1024L) {
+
+                message="PNG больше 24 МБ";
+                return;
+            }
+
+            try (var header=
+                new java.io.DataInputStream(
+                    Files.newInputStream(selected)
+                )) {
+
+                if (header.readLong()
+                    !=0x89504E470D0A1A0AL) {
+
+                    message="Неверный PNG";
+                    return;
+                }
+
+                header.readInt();
+
+                if (header.readInt()!=0x49484452) {
+                    message="Ошибка заголовка PNG";
+                    return;
+                }
+
+                int iw=header.readInt();
+                int ih=header.readInt();
+
+                if (iw<=0 || ih<=0 ||
+                    iw>8192 || ih>8192 ||
+                    (long)iw*ih>16777216L) {
+
+                    message="Слишком большое изображение";
+                    return;
+                }
+            }
+
+            try (var input=
+                Files.newInputStream(selected)) {
+
+                image=NativeImage.read(input);
+            }
+
+            imageWidth=image.getWidth();
+            imageHeight=image.getHeight();
+
+            texture=new DynamicTexture(
+                () -> "NOVA Wallpaper",
+                image
+            );
+
+            image=null;
+
+            mc.getTextureManager().register(
+                ID,texture
+            );
+
+            message="Обои загружены";
+
+            StellarConfig.save();
+
+        } catch (Exception e) {
+            if (image!=null) {
+                image.close();
+            }
+
+            if (texture!=null) {
+                texture.close();
+                texture=null;
+            }
+
+            message="Ошибка загрузки PNG";
+
+            System.err.println(
+                "[NOVA] Wallpaper: "+e
+            );
+        }
+    }
+
+    public static void cycle(int direction) {
+        scan();
+
+        if (files.isEmpty()) {
+            message="Добавь PNG в wallpapers";
+            return;
+        }
+
+        int index=-1;
+
+        for (int i=0;i<files.size();i++) {
+            if (files.get(i)
+                .getFileName().toString()
+                .equals(StellarConfig.wallpaper)) {
+
+                index=i;
+            }
+        }
+
+        index=Math.floorMod(
+            index+direction,
+            files.size()
+        );
+
+        StellarConfig.wallpaper=
+            files.get(index)
+                .getFileName()
+                .toString();
+
+        StellarConfig.wallpaperEnabled=true;
+
+        reload();
+        StellarConfig.save();
+    }
+
+    public static void draw(
+        GuiGraphics g,
+        int width,
+        int height
+    ) {
+        if (!StellarConfig.wallpaperEnabled) {
+            g.fill(
+                0,0,width,height,
+                0x9C030409
+            );
+
+            return;
+        }
+
+        if (!loaded) {
+            reload();
+        }
+
+        if (texture==null) {
+            g.fill(
+                0,0,width,height,
+                0x9C030409
+            );
+
+            return;
+        }
+
+        double scale=Math.max(
+            width/(double)imageWidth,
+            height/(double)imageHeight
+        );
+
+        int w=(int)Math.ceil(imageWidth*scale);
+        int h=(int)Math.ceil(imageHeight*scale);
+
+        int x=(width-w)/2;
+        int y=(height-h)/2;
+
+        g.blit(
+            RenderPipelines.GUI_TEXTURED,
+            ID,
+            x,y,
+            0.0f,0.0f,
+            w,h,
+            imageWidth,imageHeight,
+            imageWidth,imageHeight
+        );
+
+        int alpha=(int)(
+            StellarConfig.darkness*2.55
+        );
+
+        g.fill(
+            0,0,width,height,
+            (alpha<<24)|0x05060A
+        );
+    }
+}
+''')
+
+# ============================================================
+# STELLAR CONTROL SCREEN
+# ============================================================
+
+stellar_save("StellarScreen.java", r'''
+package dev.nova;
+
+import org.lwjgl.glfw.GLFW;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+
+import static dev.nova.NovaConfig.*;
+import static dev.nova.NovaRender.*;
+
+public final class StellarScreen extends Screen {
+
+    private final Screen parent;
+
+    private int tab=0;
+    private int selected=-1;
+    private int binding=-1;
+
+    private static final int WHITE=0xFFF6F6FF;
+    private static final int MUTED=0xFF9C9CAE;
+
+    public StellarScreen(Screen parent) {
+        super(Component.literal("NOVA STELLAR"));
+
+        this.parent=parent;
+
+        NovaWallpaper.scan();
+    }
+
+    private int left() {
+        return width/2-157;
+    }
+
+    private int top() {
+        return height/2-113;
+    }
+
+    private boolean hit(
+        double mx,double my,
+        int x,int y,
+        int w,int h
+    ) {
+        return mx>=x && mx<x+w &&
+            my>=y && my<y+h;
+    }
+
+    private void button(
+        GuiGraphics g,
+        int x,int y,int w,
+        String label,
+        boolean active
+    ) {
+        int c=ui(0);
+
+        rounded(
+            g,x,y,w,19,5,
+            active
+                ? alpha(c,215)
+                : 0xFF242531
+        );
+
+        text(
+            g,
+            fit(label,w-6),
+            x+(w-NovaRender.width(
+                fit(label,w-6)
+            ))/2,
+            y+6,
+            active ? contrast(c) : WHITE
+        );
+    }
+
+    private String keyName(int key) {
+        if (key<0) return "Не задана";
+
+        String name=GLFW.glfwGetKeyName(
+            key,0
+        );
+
+        if (name!=null) {
+            return name.toUpperCase(
+                java.util.Locale.ROOT
+            );
+        }
+
+        if (key>=GLFW.GLFW_KEY_F1 &&
+            key<=GLFW.GLFW_KEY_F12) {
+
+            return "F"+(
+                key-GLFW.GLFW_KEY_F1+1
+            );
+        }
+
+        return "KEY "+key;
+    }
+
+    @Override
+    public void render(
+        GuiGraphics g,
+        int mx,int my,
+        float delta
+    ) {
+        int x=left();
+        int y=top();
+
+        int c=ui(0);
+
+        NovaWallpaper.draw(
+            g,width,height
+        );
+
+        glow(g,x,y,314,226,c);
+
+        rounded(
+            g,x-1,y-1,
+            316,228,11,
+            alpha(c,85)
+        );
+
+        rounded(
+            g,x,y,
+            314,226,10,
+            0xF5090A10
+        );
+
+        rounded(
+            g,x+5,y+5,
+            87,216,8,
+            0xFF10111A
+        );
+
+        logo(
+            g,x+19,y+18,c
+        );
+
+        text(
+            g,"NOVA",
+            x+32,y+10,WHITE
+        );
+
+        text(
+            g,"STELLAR",
+            x+32,y+21,c
+        );
+
+        button(
+            g,x+9,y+43,
+            79,"Макросы",tab==0
+        );
+
+        button(
+            g,x+9,y+67,
+            79,"Обои",tab==1
+        );
+
+        button(
+            g,x+9,y+91,
+            79,"Параметры",tab==2
+        );
+
+        button(
+            g,x+9,y+194,
+            79,"Назад",false
+        );
+
+        text(
+            g,
+            tab==0
+                ? "Управление макросами"
+                : tab==1
+                ? "Обои меню"
+                : "Дополнительно",
+            x+103,y+14,WHITE
+        );
+
+        g.fill(
+            x+101,y+31,
+            x+304,y+32,
+            0x32FFFFFF
+        );
+
+        rounded(
+            g,x+101,y+30,
+            34,2,1,c
+        );
+
+        if (tab==0) {
+            if (selected>=0) {
+                renderMacro(g,x,y);
+            } else {
+                renderList(g,x,y,mx,my);
+            }
+        }
+
+        if (tab==1) {
+            renderWallpaper(g,x,y);
+        }
+
+        if (tab==2) {
+            renderSettings(g,x,y);
+        }
+    }
+
+    private void renderList(
+        GuiGraphics g,
+        int x,int y,
+        int mx,int my
+    ) {
+        String[] descriptions={
+            "Переключение на булаву",
+            "Выпад или копьё + булава",
+            "Топор и последующий удар"
+        };
+
+        for (int i=0;i<3;i++) {
+            int by=y+42+i*48;
+
+            boolean over=hit(
+                mx,my,x+101,by,203,42
+            );
+
+            boolean active=
+                StellarConfig.active[i];
+
+            celestialCard(
+                g,x+101,by,
+                203,42,
+                ui(0),active,
+                over ? 1 : 0
+            );
+
+            text(
+                g,StellarConfig.NAMES[i],
+                x+110,by+6,
+                active ? ui(0) : WHITE
+            );
+
+            text(
+                g,descriptions[i],
+                x+110,by+18,MUTED
+            );
+
+            text(
+                g,
+                "Клавиша: "+keyName(
+                    StellarConfig.keys[i]
+                ),
+                x+110,by+30,
+                0xFFB3A2EA
+            );
+
+            toggle(
+                g,x+275,by+6,
+                active ? 1 : 0,
+                ui(0)
+            );
+        }
+
+        text(
+            g,
+            "ЛКМ: включить   ПКМ: настройки",
+            x+102,y+190,MUTED
+        );
+
+        text(
+            g,
+            "СКМ: назначить клавишу",
+            x+102,y+204,MUTED
+        );
+
+        if (binding>=0) {
+            panel(
+                g,x+102,y+95,
+                201,44
+            );
+
+            text(
+                g,"Нажми нужную клавишу",
+                x+112,y+105,ui(0)
+            );
+
+            text(
+                g,"Delete: убрать  Esc: отмена",
+                x+112,y+121,MUTED
+            );
+        }
+    }
+
+    private void renderMacro(
+        GuiGraphics g,
+        int x,int y
+    ) {
+        int id=selected;
+
+        panel(
+            g,x+101,y+40,
+            203,175
+        );
+
+        text(
+            g,StellarConfig.NAMES[id],
+            x+110,y+49,ui(0)
+        );
+
+        button(
+            g,x+253,y+44,
+            42,"Назад",false
+        );
+
+        text(
+            g,"Клавиша",
+            x+110,y+75,WHITE
+        );
+
+        button(
+            g,x+200,y+69,
+            95,
+            binding==id
+                ? "Нажми кнопку"
+                : keyName(
+                    StellarConfig.keys[id]
+                ),
+            binding==id
+        );
+
+        text(
+            g,
+            "Задержка: "
+                +(StellarConfig.delay[id]*50)
+                +" мс",
+            x+110,y+96,
+            WHITE
+        );
+
+        bar(
+            g,x+111,y+109,
+            181,
+            (StellarConfig.delay[id]-1)/9.0,
+            ui(0)
+        );
+
+        text(
+            g,"Вернуть предмет",
+            x+110,y+124,WHITE
+        );
+
+        toggle(
+            g,x+273,y+122,
+            StellarConfig.restore[id] ? 1 : 0,
+            ui(0)
+        );
+
+        if (id==0) {
+            text(
+                g,"Проверка падения",
+                x+110,y+143,WHITE
+            );
+
+            toggle(
+                g,x+273,y+141,
+                StellarConfig.fallCheck ? 1 : 0,
+                ui(0)
+            );
+
+            text(
+                g,
+                "Высота: "
+                    +StellarConfig.fallHeight
+                    +" блок.",
+                x+110,y+161,WHITE
+            );
+
+            bar(
+                g,x+111,y+175,
+                181,
+                (StellarConfig.fallHeight-1)/19.0,
+                ui(0)
+            );
+        }
+
+        if (id==1) {
+            text(
+                g,"Режим атаки",
+                x+110,y+146,MUTED
+            );
+
+            button(
+                g,x+110,y+160,
+                183,
+                StellarConfig.spearMode==0
+                    ? "Выпад"
+                    : "Копьё + Булава",
+                true
+            );
+        }
+
+        if (id==2) {
+            text(
+                g,"Топор > Булава",
+                x+110,y+147,
+                ui(0)
+            );
+
+            text(
+                g,"Требуется блокирующая цель",
+                x+110,y+165,MUTED
+            );
+        }
+
+        text(
+            g,"Предметы должны быть в хотбаре",
+            x+108,y+196,
+            MUTED
+        );
+    }
+
+    private void renderWallpaper(
+        GuiGraphics g,
+        int x,int y
+    ) {
+        panel(
+            g,x+101,y+41,
+            203,171
+        );
+
+        text(
+            g,"Использовать обои",
+            x+110,y+52,WHITE
+        );
+
+        toggle(
+            g,x+273,y+50,
+            StellarConfig.wallpaperEnabled
+                ? 1 : 0,
+            ui(0)
+        );
+
+        String file=StellarConfig.wallpaper.isEmpty()
+            ? "Картинка не выбрана"
+            : StellarConfig.wallpaper;
+
+        text(
+            g,
+            fit(file,180),
+            x+110,y+75,ui(0)
+        );
+
+        button(
+            g,x+110,y+91,
+            87,"Предыдущая",false
+        );
+
+        button(
+            g,x+205,y+91,
+            88,"Следующая",false
+        );
+
+        text(
+            g,
+            "Затемнение: "
+                +StellarConfig.darkness+"%",
+            x+110,y+120,WHITE
+        );
+
+        bar(
+            g,x+111,y+134,
+            181,
+            StellarConfig.darkness/100.0,
+            ui(0)
+        );
+
+        button(
+            g,x+110,y+147,
+            183,"Обновить изображения",true
+        );
+
+        text(
+            g,
+            "config/NOVA/wallpapers",
+            x+110,y+174,MUTED
+        );
+
+        text(
+            g,
+            fit(NovaWallpaper.message,180),
+            x+110,y+192,
+            ui(0)
+        );
+    }
+
+    private void renderSettings(
+        GuiGraphics g,
+        int x,int y
+    ) {
+        panel(
+            g,x+101,y+42,
+            203,153
+        );
+
+        text(
+            g,"Статус макросов",
+            x+110,y+54,WHITE
+        );
+
+        toggle(
+            g,x+273,y+52,
+            StellarConfig.macroStatus
+                ? 1 : 0,
+            ui(0)
+        );
+
+        button(
+            g,x+110,y+80,
+            183,"Выключить все макросы",
+            false
+        );
+
+        button(
+            g,x+110,y+105,
+            183,"Удалить все привязки",
+            false
+        );
+
+        button(
+            g,x+110,y+130,
+            183,"Сохранить настройки",
+            true
+        );
+
+        text(
+            g,"NOVA Visuals 0.9.0",
+            x+110,y+162,ui(0)
+        );
+
+        text(
+            g,"STELLAR EDITION",
+            x+110,y+177,
+            MUTED
+        );
+    }
+
+    private int slider(
+        double mx,
+        int x,
+        int min,
+        int max
+    ) {
+        double t=Math.max(
+            0,
+            Math.min(1,(mx-x)/181.0)
+        );
+
+        return (int)Math.round(
+            min+t*(max-min)
+        );
+    }
+
+    @Override
+    public boolean mouseClicked(
+        MouseButtonEvent event,
+        boolean doubleClick
+    ) {
+        double mx=event.x();
+        double my=event.y();
+
+        int mb=event.button();
+
+        int x=left();
+        int y=top();
+
+        if (binding>=0) return true;
+
+        for (int i=0;i<3;i++) {
+            if (hit(
+                mx,my,
+                x+9,y+43+i*24,
+                79,19
+            )) {
+                tab=i;
+                selected=-1;
+                return true;
+            }
+        }
+
+        if (hit(
+            mx,my,x+9,y+194,79,19
+        )) {
+            onClose();
+            return true;
+        }
+
+        if (tab==0) {
+            if (selected<0) {
+                for (int i=0;i<3;i++) {
+                    if (hit(
+                        mx,my,
+                        x+101,y+42+i*48,
+                        203,42
+                    )) {
+                        if (mb==0) {
+                            StellarConfig.active[i]=
+                                !StellarConfig.active[i];
+                        }
+
+                        if (mb==1) {
+                            selected=i;
+                        }
+
+                        if (mb==2) {
+                            binding=i;
+                        }
+
+                        StellarConfig.save();
+                        return true;
+                    }
+                }
+            } else {
+                int id=selected;
+
+                if (hit(
+                    mx,my,x+253,y+44,42,19
+                )) {
+                    selected=-1;
+                    return true;
+                }
+
+                if (hit(
+                    mx,my,x+200,y+69,95,19
+                )) {
+                    binding=id;
+                    return true;
+                }
+
+                if (hit(
+                    mx,my,x+107,y+103,190,16
+                )) {
+                    StellarConfig.delay[id]=slider(
+                        mx,x+111,1,10
+                    );
+                }
+
+                if (hit(
+                    mx,my,x+108,y+118,188,19
+                )) {
+                    StellarConfig.restore[id]=
+                        !StellarConfig.restore[id];
+                }
+
+                if (id==0) {
+                    if (hit(
+                        mx,my,x+108,y+138,188,18
+                    )) {
+                        StellarConfig.fallCheck=
+                            !StellarConfig.fallCheck;
+                    }
+
+                    if (hit(
+                        mx,my,x+107,y+169,190,16
+                    )) {
+                        StellarConfig.fallHeight=slider(
+                            mx,x+111,1,20
+                        );
+                    }
+                }
+
+                if (id==1 &&
+                    hit(
+                        mx,my,x+110,y+160,183,19
+                    )) {
+
+                    StellarConfig.spearMode=
+                        1-StellarConfig.spearMode;
+                }
+
+                StellarConfig.save();
+            }
+        }
+
+        if (tab==1) {
+            if (hit(
+                mx,my,x+108,y+46,190,20
+            )) {
+                StellarConfig.wallpaperEnabled=
+                    !StellarConfig.wallpaperEnabled;
+
+                if (StellarConfig.wallpaperEnabled) {
+                    NovaWallpaper.reload();
+                }
+            }
+
+            if (hit(
+                mx,my,x+110,y+91,87,19
+            )) {
+                NovaWallpaper.cycle(-1);
+            }
+
+            if (hit(
+                mx,my,x+205,y+91,88,19
+            )) {
+                NovaWallpaper.cycle(1);
+            }
+
+            if (hit(
+                mx,my,x+107,y+128,190,16
+            )) {
+                StellarConfig.darkness=slider(
+                    mx,x+111,0,100
+                );
+            }
+
+            if (hit(
+                mx,my,x+110,y+147,183,19
+            )) {
+                NovaWallpaper.reload();
+            }
+
+            StellarConfig.save();
+        }
+
+        if (tab==2) {
+            if (hit(
+                mx,my,x+108,y+48,190,19
+            )) {
+                StellarConfig.macroStatus=
+                    !StellarConfig.macroStatus;
+            }
+
+            if (hit(
+                mx,my,x+110,y+80,183,19
+            )) {
+                for (int i=0;i<3;i++) {
+                    StellarConfig.active[i]=false;
+                }
+            }
+
+            if (hit(
+                mx,my,x+110,y+105,183,19
+            )) {
+                for (int i=0;i<3;i++) {
+                    StellarConfig.keys[i]=-1;
+                }
+            }
+
+            StellarConfig.save();
+        }
+
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int key=event.key();
+
+        if (binding>=0) {
+            if (key==GLFW.GLFW_KEY_ESCAPE) {
+                binding=-1;
+                return true;
+            }
+
+            if (key==GLFW.GLFW_KEY_DELETE ||
+                key==GLFW.GLFW_KEY_BACKSPACE) {
+
+                StellarConfig.keys[binding]=-1;
+                binding=-1;
+
+                StellarConfig.save();
+                return true;
+            }
+
+            if (key>=32 &&
+                key!=GLFW.GLFW_KEY_RIGHT_SHIFT) {
+
+                for (int i=0;i<3;i++) {
+                    if (StellarConfig.keys[i]==key) {
+                        StellarConfig.keys[i]=-1;
+                    }
+                }
+
+                StellarConfig.keys[binding]=key;
+
+                binding=-1;
+
+                StellarConfig.save();
+            }
+
+            return true;
+        }
+
+        if (key==GLFW.GLFW_KEY_ESCAPE &&
+            selected>=0) {
+
+            selected=-1;
+            return true;
+        }
+
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public void onClose() {
+        StellarConfig.save();
+
+        if (minecraft!=null) {
+            minecraft.setScreen(parent);
+        }
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
+''')
+
+# ============================================================
+# CONNECT NEW SYSTEMS TO NOVA
+# ============================================================
+
+client = stellar_read("NovaClient.java")
+
+client = stellar_replace(
+    client,
+    "NovaConfig.load();",
+    r'''NovaConfig.load();
+
+        StellarConfig.load();''',
+    "load settings"
+)
+
+client = stellar_replace(
+    client,
+    "private void tick(Minecraft mc) {",
+    r'''private void tick(Minecraft mc) {
+
+        NovaMacros.tick(mc);''',
+    "macro tick"
+)
+
+client = stellar_replace(
+    client,
+    "if (mc.screen instanceof NovaScreen) {",
+    r'''if (mc.screen instanceof StellarScreen) {
+                StellarConfig.save();
+                mc.setScreen(null);
+            } else if (mc.screen instanceof NovaScreen) {''',
+    "control screen closing"
+)
+
+client = client.replace(
+    "CELESTIAL 0.8.0",
+    "STELLAR 0.9.0"
+)
+
+stellar_save("NovaClient.java", client)
+
+# ============================================================
+# MAIN MENU CHANGES
+# ============================================================
+
+screen = stellar_read("NovaScreen.java")
+
+screen = screen.replace(
+    '"CELESTIAL"',
+    '"STELLAR"'
+)
+
+screen = stellar_replace(
+    screen,
+    "g.fill(0,0,width,height,0x9C030409);",
+    "NovaWallpaper.draw(g,width,height);",
+    "wallpaper background"
+)
+
+screen = stellar_replace(
+    screen,
+    "// Main area",
+    r'''
+        if (selected<0 && editor<0) {
+            boolean overTools=inside(
+                mx,my,
+                x+205,y+7,
+                99,19
+            );
+
+            rounded(
+                g,x+205,y+7,
+                99,19,5,
+                alpha(
+                    accent,
+                    overTools ? 55 : 25
+                )
+            );
+
+            text(
+                g,
+                "Макросы / Обои",
+                x+212,y+13,
+                accent
+            );
+        }
+
+        // Main area
+''',
+    "stellar button"
+)
+
+old_counter_start = screen.index(
+    "int count=0;",
+    screen.index("// Main area")
+)
+
+old_counter_end = screen.index(
+    "g.fill(",
+    old_counter_start
+)
+
+screen = (
+    screen[:old_counter_start]
+    + r'''
+            // STELLAR control button replaces module counter.
+        }
+
+        '''
+    + screen[old_counter_end:]
+)
+
+screen = stellar_replace(
+    screen,
+    "int mb=event.button();",
+    r'''int mb=event.button();
+
+        if (selected<0 &&
+            editor<0 &&
+            inside(
+                mx,my,
+                left()+205,
+                top()+7,
+                99,19
+            )) {
+
+            if (minecraft!=null) {
+                minecraft.setScreen(
+                    new StellarScreen(this)
+                );
+            }
+
+            return true;
+        }''',
+    "stellar button click"
+)
+
+screen = screen.replace(
+    '"CELESTIAL  /  Правый Shift"',
+    '"STELLAR  /  Правый Shift"'
+)
+
+screen = screen.replace(
+    '0x090A10',
+    '0x080912'
+)
+
+screen = screen.replace(
+    '0xD20E0F18',
+    '0xC90D0E18'
+)
+
+stellar_save("NovaScreen.java", screen)
+
+# ============================================================
+# MACRO HUD NOTIFICATIONS
+# ============================================================
+
+hud = stellar_read("NovaHud.java")
+
+hud = stellar_replace(
+    hud,
+    "mc.screen instanceof NovaScreen)",
+    r'''(mc.screen instanceof NovaScreen ||
+             mc.screen instanceof StellarScreen))''',
+    "hide hud inside stellar screen"
+)
+
+hud = stellar_replace(
+    hud,
+    "// Notifications",
+    r'''
+        String macroMessage=NovaMacros.status();
+
+        if (!macroMessage.isEmpty()) {
+            int macroWidth=width(macroMessage)+22;
+
+            int macroX=cx-macroWidth/2;
+
+            panel(
+                g,macroX,54,
+                macroWidth,20
+            );
+
+            rounded(
+                g,macroX+4,59,
+                2,10,1,
+                ui(0)
+            );
+
+            text(
+                g,macroMessage,
+                macroX+11,60,
+                ui(0)
+            );
+        }
+
+        // Notifications''',
+    "macro notifications"
+)
+
+stellar_save("NovaHud.java", hud)
+
+# ============================================================
+# VALIDATE SOURCES
+# ============================================================
+
+for file in sorted(sjava.rglob("*.java")):
+    source = file.read_text(encoding="utf-8")
+
+    if not source.strip():
+        raise RuntimeError(
+            "Empty source: " + str(file)
+        )
+
+    if source.count("{") != source.count("}"):
+        raise RuntimeError(
+            "Unbalanced Java braces: " + str(file)
+        )
+
+    print(
+        "[STELLAR]",
+        file.name,
+        len(source.splitlines()),
+        "lines"
+    )
+
+print("========================================")
+print("NOVA VISUALS 0.9.0 STELLAR")
+print("Minecraft 1.21.11 Fabric")
+print("Custom PNG wallpaper system")
+print("MaceSwap / SpearSwap / ShieldBreak")
+print("Macro configuration and key bindings")
+print("Persistent STELLAR settings")
+print("Source generation complete")
+print("Ready for Gradle compilation")
+print("========================================")
