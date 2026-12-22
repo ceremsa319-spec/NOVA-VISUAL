@@ -10789,3 +10789,798 @@ print("Three spear modes")
 print("Source generation complete")
 print("Ready for Gradle compilation")
 print("========================================")
+
+
+# =====================================================================
+# NOVA VISUALS 0.9.1 - SMOOTH 3D VISUALS & ANTI-PIXEL GLASS UI OVERWRITE
+# =====================================================================
+import os
+
+_nova_src_dir = os.path.join("NOVA-Visuals", "src", "main", "java", "dev", "nova")
+os.makedirs(_nova_src_dir, exist_ok=True)
+
+# ---------------------------------------------------------------------
+# 1. NovaRender.java - Гладкий рендерер без пиксельных рамок
+# ---------------------------------------------------------------------
+with open(os.path.join(_nova_src_dir, "NovaRender.java"), "w", encoding="utf-8") as f:
+    f.write('''package dev.nova;
+
+import net.minecraft.client.gui.GuiGraphics;
+
+public class NovaRender {
+
+    public static void drawGlassPanel(GuiGraphics g, int x, int y, int w, int h, int bgColor, int borderColor) {
+        // Мягкая внешняя тень (убирает резкую пиксельную ступеньку)
+        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0x0A000000);
+        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x18000000);
+
+        // Основное матовое стекло
+        g.fill(x, y, x + w, y + h, bgColor);
+
+        // Мягкий верхний блик стекла
+        int highlightH = Math.min(18, h / 2);
+        g.fillGradient(x + 1, y + 1, x + w - 1, y + 1 + highlightH, 0x18FFFFFF, 0x00FFFFFF);
+
+        // Тонкая аккуратная рамка
+        g.fill(x, y, x + w, y + 1, borderColor);
+        g.fill(x, y + h - 1, x + w, y + h, borderColor);
+        g.fill(x, y + 1, x + 1, y + h - 1, borderColor);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, borderColor);
+    }
+
+    public static void drawCard(GuiGraphics g, int x, int y, int w, int h, boolean hovered) {
+        int bg = hovered ? 0x991E1F2E : 0x77141521;
+        int border = hovered ? 0x66C77DFF : 0x22FFFFFF;
+
+        // Мягкая фоновая подложка
+        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x12000000);
+        g.fill(x, y, x + w, y + h, bg);
+
+        if (hovered) {
+            g.fillGradient(x + 1, y + 1, x + w - 1, y + 14, 0x15C77DFF, 0x00C77DFF);
+        }
+
+        // Грани карточки
+        g.fill(x, y, x + w, y + 1, border);
+        g.fill(x, y + h - 1, x + w, y + h, border);
+        g.fill(x, y + 1, x + 1, y + h - 1, border);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, border);
+    }
+
+    public static void drawPillToggle(GuiGraphics g, int x, int y, int w, int h, boolean active, int accentColor) {
+        int trackColor = active ? accentColor : 0xFF262838;
+        int knobColor = 0xFFFFFFFF;
+
+        // Корпус переключателя (сглаженная плашка)
+        g.fill(x + 1, y, x + w - 1, y + h, trackColor);
+        g.fill(x, y + 1, x + w, y + h - 1, trackColor);
+
+        // Ползунок (круглый бегунок)
+        int knobSize = h - 4;
+        int knobX = active ? (x + w - knobSize - 2) : (x + 2);
+        int knobY = y + 2;
+
+        g.fill(knobX + 1, knobY, knobX + knobSize - 1, knobY + knobSize, knobColor);
+        g.fill(knobX, knobY + 1, knobX + knobSize, knobY + knobSize - 1, knobColor);
+    }
+
+    public static void drawSmoothSlider(GuiGraphics g, int x, int y, int w, int h, float progress, int accentColor) {
+        progress = Math.max(0f, Math.min(1f, progress));
+        int trackH = 4;
+        int trackY = y + (h - trackH) / 2;
+
+        // Фоновая линия
+        g.fill(x, trackY, x + w, trackY + trackH, 0xFF252738);
+
+        // Заполненная часть с акцентом
+        int fillW = (int) (w * progress);
+        if (fillW > 0) {
+            g.fill(x, trackY, x + fillW, trackY + trackH, accentColor);
+        }
+
+        // Ручка слайдера
+        int thumbX = x + fillW - 2;
+        int thumbY = trackY - 2;
+        g.fill(thumbX, thumbY, thumbX + 5, thumbY + 8, 0xFFFFFFFF);
+    }
+
+    public static void drawPillBadge(GuiGraphics g, int x, int y, int w, int h, int bgColor, int borderColor) {
+        g.fill(x + 1, y, x + w - 1, y + h, bgColor);
+        g.fill(x, y + 1, x + w, y + h - 1, bgColor);
+
+        g.fill(x + 1, y, x + w - 1, y + 1, borderColor);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, borderColor);
+        g.fill(x, y + 1, x + 1, y + h - 1, borderColor);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, borderColor);
+    }
+}
+''')
+
+# ---------------------------------------------------------------------
+# 2. NovaScreen.java - Полностью переработанное гладкое меню
+# ---------------------------------------------------------------------
+with open(os.path.join(_nova_src_dir, "NovaScreen.java"), "w", encoding="utf-8") as f:
+    f.write('''package dev.nova;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class NovaScreen extends Screen {
+
+    private int selectedTab = 0;
+    private final String[] tabs = {"3D Модели", "Эффекты", "Интерфейс", "Настройки"};
+
+    private int guiLeft;
+    private int guiTop;
+    private final int guiWidth = 470;
+    private final int guiHeight = 290;
+
+    private static class FeatureCard {
+        String id;
+        String title;
+        String desc;
+        int tab;
+        boolean isSlider;
+        float sliderVal;
+
+        FeatureCard(String id, String title, String desc, int tab) {
+            this(id, title, desc, tab, false, 0f);
+        }
+
+        FeatureCard(String id, String title, String desc, int tab, boolean isSlider, float sliderVal) {
+            this.id = id;
+            this.title = title;
+            this.desc = desc;
+            this.tab = tab;
+            this.isSlider = isSlider;
+            this.sliderVal = sliderVal;
+        }
+
+        boolean getState() {
+            return switch (id) {
+                case "wings" -> NovaConfig.wings;
+                case "halo" -> NovaConfig.halo;
+                case "crown" -> NovaConfig.crown;
+                case "horns" -> NovaConfig.horns;
+                case "orbit" -> NovaConfig.orbit;
+                case "heart" -> NovaConfig.heart;
+                case "galaxy" -> NovaConfig.galaxy;
+                case "jumpCircles" -> NovaConfig.jumpCircles;
+                case "trail" -> NovaConfig.trail;
+                case "animations" -> NovaConfig.animations;
+                case "hudEnabled" -> NovaConfig.hudEnabled;
+                case "watermark" -> NovaConfig.watermark;
+                case "speedometer" -> NovaConfig.speedometer;
+                case "menuBlur" -> NovaConfig.menuBlur;
+                default -> false;
+            };
+        }
+
+        void toggle() {
+            switch (id) {
+                case "wings" -> NovaConfig.wings = !NovaConfig.wings;
+                case "halo" -> NovaConfig.halo = !NovaConfig.halo;
+                case "crown" -> NovaConfig.crown = !NovaConfig.crown;
+                case "horns" -> NovaConfig.horns = !NovaConfig.horns;
+                case "orbit" -> NovaConfig.orbit = !NovaConfig.orbit;
+                case "heart" -> NovaConfig.heart = !NovaConfig.heart;
+                case "galaxy" -> NovaConfig.galaxy = !NovaConfig.galaxy;
+                case "jumpCircles" -> NovaConfig.jumpCircles = !NovaConfig.jumpCircles;
+                case "trail" -> NovaConfig.trail = !NovaConfig.trail;
+                case "animations" -> NovaConfig.animations = !NovaConfig.animations;
+                case "hudEnabled" -> NovaConfig.hudEnabled = !NovaConfig.hudEnabled;
+                case "watermark" -> NovaConfig.watermark = !NovaConfig.watermark;
+                case "speedometer" -> NovaConfig.speedometer = !NovaConfig.speedometer;
+                case "menuBlur" -> NovaConfig.menuBlur = !NovaConfig.menuBlur;
+            }
+        }
+    }
+
+    private final List<FeatureCard> cards = new ArrayList<>();
+
+    public NovaScreen() {
+        super(Component.literal("NOVA Visuals"));
+        initCards();
+    }
+
+    private void initCards() {
+        cards.clear();
+        // Вкладка 0: 3D Модели
+        cards.add(new FeatureCard("wings", "Крылья 3D", "Многосегментные анимированные крылья", 0));
+        cards.add(new FeatureCard("halo", "Ореол 3D", "Гладкий парящий тороидальный нимб", 0));
+        cards.add(new FeatureCard("crown", "Корона 3D", "Гранёная корона с сияющими кристаллами", 0));
+        cards.add(new FeatureCard("horns", "Рога 3D", "Изогнутые полигональные рога", 0));
+        cards.add(new FeatureCard("orbit", "Орбиты 3D", "Светящиеся сферы на орбитах вокруг тела", 0));
+        cards.add(new FeatureCard("heart", "Сердце 3D", "Объёмное пульсирующее сердце над головой", 0));
+        cards.add(new FeatureCard("galaxy", "Галактика 3D", "Двухрукавная спираль туманности вокруг пояса", 0));
+
+        // Вкладка 1: Эффекты
+        cards.add(new FeatureCard("jumpCircles", "Круги прыжка", "Гладкие двойные расширяющиеся кольца", 1));
+        cards.add(new FeatureCard("trail", "Шлейф движения", "Плавная светящаяся лента за игроком", 1));
+        cards.add(new FeatureCard("animations", "Динамика", "Сглаживание движений и покачивания", 1));
+
+        // Вкладка 2: Интерфейс
+        cards.add(new FeatureCard("hudEnabled", "Игровой HUD", "Информационные панели в реальном времени", 2));
+        cards.add(new FeatureCard("watermark", "Ватермарк", "Минималистичный бейдж клиента", 2));
+        cards.add(new FeatureCard("speedometer", "Спидометр", "Плавный датчик скорости перемещения", 2));
+
+        // Вкладка 3: Настройки
+        cards.add(new FeatureCard("menuBlur", "Глубина фона", "Мягкое затемнение игрового пространства", 3));
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        guiLeft = (width - guiWidth) / 2;
+        guiTop = (height - guiHeight) / 2;
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Мягкое фоновое затемнение вместо черной пиксельной заливки
+        g.fill(0, 0, width, height, 0x8A06070D);
+
+        int accent = NovaConfig.accentColor;
+
+        // Основное окно - стекло с мягкими краями
+        NovaRender.drawGlassPanel(g, guiLeft, guiTop, guiWidth, guiHeight, 0xE60D0E18, 0x33C77DFF);
+
+        // Левая колонка навигации
+        int navW = 120;
+        g.fill(guiLeft, guiTop, guiLeft + navW, guiTop + guiHeight, 0x33000000);
+        g.fill(guiLeft + navW - 1, guiTop, guiLeft + navW, guiTop + guiHeight, 0x1AFFFFFF);
+
+        // Логотип без резких теней
+        g.drawString(font, "NOVA", guiLeft + 16, guiTop + 16, accent, false);
+        g.drawString(font, "VISUALS", guiLeft + 48, guiTop + 16, 0xFFFFFFFF, false);
+        g.drawString(font, "v0.9.1 • STELLAR", guiLeft + 16, guiTop + 28, 0xFF6D708A, false);
+
+        // Кнопки категорий
+        int tabY = guiTop + 50;
+        for (int i = 0; i < tabs.length; i++) {
+            boolean active = (selectedTab == i);
+            boolean hovered = mouseX >= guiLeft + 8 && mouseX <= guiLeft + navW - 8 && mouseY >= tabY && mouseY <= tabY + 24;
+
+            if (active) {
+                NovaRender.drawPillBadge(g, guiLeft + 8, tabY, navW - 16, 24, 0x2DC77DFF, 0x55C77DFF);
+                // Акцентная полоска активности
+                g.fill(guiLeft + 10, tabY + 4, guiLeft + 12, tabY + 20, accent);
+            } else if (hovered) {
+                NovaRender.drawPillBadge(g, guiLeft + 8, tabY, navW - 16, 24, 0x1AFFFFFF, 0x22FFFFFF);
+            }
+
+            int textColor = active ? 0xFFFFFFFF : (hovered ? 0xFFD8D8E8 : 0xFF888B9E);
+            g.drawString(font, tabs[i], guiLeft + 18, tabY + 8, textColor, false);
+
+            tabY += 28;
+        }
+
+        // Правая рабочая область
+        int contentX = guiLeft + navW + 14;
+        int contentY = guiTop + 16;
+        int contentW = guiWidth - navW - 28;
+
+        // Заголовок активного раздела
+        g.drawString(font, tabs[selectedTab].toUpperCase(), contentX, contentY, 0xFFFFFFFF, false);
+        g.drawString(font, "Настройка и персонализация визуальных модулей", contentX, contentY + 12, 0xFF72758E, false);
+
+        // Сетка карточек (2 колонки)
+        int cardStartY = contentY + 30;
+        int cardW = (contentW - 10) / 2;
+        int cardH = 46;
+
+        int col = 0;
+        int row = 0;
+
+        for (FeatureCard card : cards) {
+            if (card.tab != selectedTab) continue;
+
+            int cx = contentX + col * (cardW + 10);
+            int cy = cardStartY + row * (cardH + 8);
+
+            boolean hovered = mouseX >= cx && mouseX <= cx + cardW && mouseY >= cy && mouseY <= cy + cardH;
+            NovaRender.drawCard(g, cx, cy, cardW, cardH, hovered);
+
+            // Название карточки
+            g.drawString(font, card.title, cx + 10, cy + 8, 0xFFFFFFFF, false);
+
+            // Описание карточки аккуратным мягким цветом
+            String desc = card.desc;
+            if (font.width(desc) > cardW - 46) {
+                desc = font.plainSubstrByWidth(desc, cardW - 52) + "...";
+            }
+            g.drawString(font, desc, cx + 10, cy + 22, 0xFF8A8C9E, false);
+
+            // Плавный бегунок включения
+            NovaRender.drawPillToggle(g, cx + cardW - 32, cy + 8, 22, 12, card.getState(), accent);
+
+            col++;
+            if (col >= 2) {
+                col = 0;
+                row++;
+            }
+        }
+
+        super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            // Клик по табам слева
+            int navW = 120;
+            int tabY = guiTop + 50;
+            for (int i = 0; i < tabs.length; i++) {
+                if (mouseX >= guiLeft + 8 && mouseX <= guiLeft + navW - 8 && mouseY >= tabY && mouseY <= tabY + 24) {
+                    selectedTab = i;
+                    return true;
+                }
+                tabY += 28;
+            }
+
+            // Клик по карточкам
+            int contentX = guiLeft + navW + 14;
+            int contentW = guiWidth - navW - 28;
+            int cardStartY = guiTop + 46 + 12;
+            int cardW = (contentW - 10) / 2;
+            int cardH = 46;
+
+            int col = 0;
+            int row = 0;
+
+            for (FeatureCard card : cards) {
+                if (card.tab != selectedTab) continue;
+
+                int cx = contentX + col * (cardW + 10);
+                int cy = cardStartY + row * (cardH + 8);
+
+                if (mouseX >= cx && mouseX <= cx + cardW && mouseY >= cy && mouseY <= cy + cardH) {
+                    card.toggle();
+                    return true;
+                }
+
+                col++;
+                if (col >= 2) {
+                    col = 0;
+                    row++;
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+            this.onClose();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
+''')
+
+# ---------------------------------------------------------------------
+# 3. NovaWorldRenderer.java - Гладкие кольца и чистая 3D геометрия
+# ---------------------------------------------------------------------
+with open(os.path.join(_nova_src_dir, "NovaWorldRenderer.java"), "w", encoding="utf-8") as f:
+    f.write('''package dev.nova;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+public class NovaWorldRenderer {
+
+    public static class JumpCircle {
+        public final Vec3 pos;
+        public final long spawnTime;
+        public final float maxRadius = 2.4f;
+
+        public JumpCircle(Vec3 pos) {
+            this.pos = pos;
+            this.spawnTime = System.currentTimeMillis();
+        }
+
+        public float getProgress() {
+            long elapsed = System.currentTimeMillis() - spawnTime;
+            return Math.min(1.0f, elapsed / 850.0f);
+        }
+    }
+
+    public static final List<JumpCircle> circles = new ArrayList<>();
+    private static boolean wasOnGround = true;
+
+    public static void addJumpCircle(Vec3 pos) {
+        if (circles.size() > 16) {
+            circles.remove(0);
+        }
+        circles.add(new JumpCircle(pos));
+    }
+
+    public static void render(WorldRenderContext context) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+
+        // Отслеживание прыжка для создания колец
+        boolean onGround = mc.player.onGround();
+        if (wasOnGround && !onGround && mc.player.getDeltaMovement().y > 0.05) {
+            if (NovaConfig.jumpCircles) {
+                addJumpCircle(mc.player.position());
+            }
+        }
+        wasOnGround = onGround;
+
+        Vec3 camPos = context.camera().getPosition();
+        PoseStack poseStack = context.matrixStack();
+        float partialTick = context.tickDelta();
+
+        poseStack.pushPose();
+        poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
+        Matrix4f pose = poseStack.last().pose();
+
+        // 1. Отрисовка гладких двойных колец
+        if (NovaConfig.jumpCircles && !circles.isEmpty()) {
+            renderSmoothCircles(pose);
+        }
+
+        // 2. Отрисовка 3D моделей (крылья, ореол, корона, рога, орбиты)
+        renderCosmetics3D(poseStack, pose, mc.player, partialTick);
+
+        poseStack.popPose();
+    }
+
+    private static void renderSmoothCircles(Matrix4f pose) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.depthMask(false); // Исключает клиппинг и черные артефакты при наложении
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder buffer = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+
+        int accent = NovaConfig.accentColor;
+        int cr = (accent >> 16) & 0xFF;
+        int cg = (accent >> 8) & 0xFF;
+        int cb = accent & 0xFF;
+
+        int segments = 64; // Высокая детализация - чистый круг без изломов
+
+        Iterator<JumpCircle> it = circles.iterator();
+        while (it.hasNext()) {
+            JumpCircle c = it.next();
+            float p = c.getProgress();
+            if (p >= 1.0f) {
+                it.remove();
+                continue;
+            }
+
+            float fade = 1.0f - p;
+            float ease = (float) Math.sin(p * Math.PI * 0.5);
+
+            // Кольцо 1 (Основная светящаяся волна)
+            float r1 = ease * c.maxRadius;
+            float w1 = 0.22f * fade;
+            int alpha1 = (int) (180 * fade);
+
+            drawConcentricRing(buffer, pose, c.pos.x, c.pos.y + 0.02, c.pos.z, r1, w1, cr, cg, cb, alpha1, segments);
+
+            // Кольцо 2 (Вторичное внутреннее концентрическое кольцо)
+            float r2 = ease * (c.maxRadius * 0.65f);
+            float w2 = 0.14f * fade;
+            int alpha2 = (int) (120 * fade);
+
+            drawConcentricRing(buffer, pose, c.pos.x, c.pos.y + 0.025, c.pos.z, r2, w2, cr + 20, cg + 10, cb + 30, alpha2, segments);
+        }
+
+        MeshData mesh = buffer.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+    }
+
+    private static void drawConcentricRing(BufferBuilder buf, Matrix4f pose, double x, double y, double z,
+                                           float radius, float width, int r, int g, int b, int alpha, int segments) {
+        if (radius <= 0.01f || alpha <= 0) return;
+
+        float innerR = Math.max(0.01f, radius - width * 0.5f);
+        float outerR = radius + width * 0.5f;
+
+        r = Math.min(255, Math.max(0, r));
+        g = Math.min(255, Math.max(0, g));
+        b = Math.min(255, Math.max(0, b));
+
+        for (int i = 0; i < segments; i++) {
+            double a1 = (i * 2.0 * Math.PI) / segments;
+            double a2 = ((i + 1) * 2.0 * Math.PI) / segments;
+
+            float cos1 = (float) Math.cos(a1);
+            float sin1 = (float) Math.sin(a1);
+            float cos2 = (float) Math.cos(a2);
+            float sin2 = (float) Math.sin(a2);
+
+            // Квадрат ленты с мягким альфа-сходом к краям
+            buf.addVertex(pose, (float) (x + cos1 * innerR), (float) y, (float) (z + sin1 * innerR)).setColor(r, g, b, alpha);
+            buf.addVertex(pose, (float) (x + cos2 * innerR), (float) y, (float) (z + sin2 * innerR)).setColor(r, g, b, alpha);
+            buf.addVertex(pose, (float) (x + cos2 * outerR), (float) y, (float) (z + sin2 * outerR)).setColor(r, g, b, 0);
+            buf.addVertex(pose, (float) (x + cos1 * outerR), (float) y, (float) (z + sin1 * outerR)).setColor(r, g, b, 0);
+        }
+    }
+
+    private static void renderCosmetics3D(PoseStack poseStack, Matrix4f pose, AbstractClientPlayer player, float partialTick) {
+        Vec3 pos = player.getPosition(partialTick);
+        float bodyYaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
+        float age = player.tickCount + partialTick;
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.depthMask(false);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder buf = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+
+        // 1. Сегментированные 3D крылья (чистая векторная геометрия без пыли)
+        if (NovaConfig.wings) {
+            renderSegmentedWings(buf, pose, pos, bodyYaw, age, player);
+        }
+
+        // 2. Гладкий 3D Ореол над головой
+        if (NovaConfig.halo) {
+            renderSmoothHalo(buf, pose, pos, age);
+        }
+
+        // 3. Гранёная 3D Корона
+        if (NovaConfig.crown) {
+            render3DCrown(buf, pose, pos, age);
+        }
+
+        // 4. Изогнутые 3D Рога
+        if (NovaConfig.horns) {
+            render3DHorns(buf, pose, pos, bodyYaw);
+        }
+
+        // 5. Орбитальные светящиеся сферы
+        if (NovaConfig.orbit) {
+            renderOrbitSpheres(buf, pose, pos, age);
+        }
+
+        // 6. Пульсирующее 3D Сердце
+        if (NovaConfig.heart) {
+            render3DHeart(buf, pose, pos, age);
+        }
+
+        // 7. Спиральная 3D Галактика
+        if (NovaConfig.galaxy) {
+            render3DGalaxy(buf, pose, pos, age);
+        }
+
+        MeshData mesh = buf.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+    }
+
+    private static void renderSegmentedWings(BufferBuilder buf, Matrix4f pose, Vec3 p, float bodyYaw, float age, AbstractClientPlayer player) {
+        float rad = (float) Math.toRadians(-bodyYaw);
+        float cos = (float) Math.cos(rad);
+        float sin = (float) Math.sin(rad);
+
+        // Позиция крепления крыльев на спине
+        double backX = p.x - sin * 0.16;
+        double backY = p.y + 1.15;
+        double backZ = p.z - cos * 0.16;
+
+        // Динамический взмах
+        boolean isMoving = player.getDeltaMovement().horizontalDistanceSqr() > 0.001;
+        float flapSpeed = isMoving ? 0.28f : 0.12f;
+        float flapRange = isMoving ? 28.0f : 14.0f;
+        float flap = (float) Math.sin(age * flapSpeed) * flapRange;
+
+        // Левое и правое крыло из 5 сегментов перьев
+        renderSingleWing(buf, pose, backX, backY, backZ, cos, sin, flap, 1.0f);
+        renderSingleWing(buf, pose, backX, backY, backZ, cos, sin, -flap, -1.0f);
+    }
+
+    private static void renderSingleWing(BufferBuilder buf, Matrix4f pose, double bx, double by, double bz,
+                                         float cos, float sin, float flap, float side) {
+        int rBase = 240, gBase = 220, bBase = 255; // Бело-лавандовая основа
+        int rTip = 199, gTip = 125, bTip = 255;    // Розово-аметистовые концы
+
+        float wingAngle = (float) Math.toRadians(side * (45.0f + flap));
+        float spanX = (float) Math.cos(wingAngle) * side;
+        float spanZ = (float) Math.sin(wingAngle);
+
+        for (int i = 0; i < 4; i++) {
+            float length = 0.55f + i * 0.22f;
+            float drop = -0.12f * i;
+
+            float x1 = (float) bx;
+            float y1 = (float) by + 0.15f - (i * 0.06f);
+            float z1 = (float) bz;
+
+            float x2 = (float) (bx + (cos * spanX - sin * spanZ) * length);
+            float y2 = (float) (by + 0.35f + drop);
+            float z2 = (float) (bz + (sin * spanX + cos * spanZ) * length);
+
+            buf.addVertex(pose, x1, y1, z1).setColor(rBase, gBase, bBase, 220);
+            buf.addVertex(pose, x1, y1 - 0.12f, z1).setColor(rBase, gBase, bBase, 180);
+            buf.addVertex(pose, x2, y2 - 0.18f, z2).setColor(rTip, gTip, bTip, 140);
+            buf.addVertex(pose, x2, y2, z2).setColor(rTip, gTip, bTip, 220);
+        }
+    }
+
+    private static void renderSmoothHalo(BufferBuilder buf, Matrix4f pose, Vec3 p, float age) {
+        double hx = p.x;
+        double hy = p.y + 2.15 + Math.sin(age * 0.08) * 0.04;
+        double hz = p.z;
+
+        float radius = 0.36f;
+        float width = 0.06f;
+        int segments = 40;
+
+        for (int i = 0; i < segments; i++) {
+            double a1 = (i * 2.0 * Math.PI) / segments;
+            double a2 = ((i + 1) * 2.0 * Math.PI) / segments;
+
+            float cos1 = (float) Math.cos(a1);
+            float sin1 = (float) Math.sin(a1);
+            float cos2 = (float) Math.cos(a2);
+            float sin2 = (float) Math.sin(a2);
+
+            buf.addVertex(pose, (float) (hx + cos1 * (radius - width)), (float) hy, (float) (hz + sin1 * (radius - width))).setColor(255, 255, 255, 230);
+            buf.addVertex(pose, (float) (hx + cos2 * (radius - width)), (float) hy, (float) (hz + sin2 * (radius - width))).setColor(255, 255, 255, 230);
+            buf.addVertex(pose, (float) (hx + cos2 * (radius + width)), (float) hy, (float) (hz + sin2 * (radius + width))).setColor(199, 125, 255, 0);
+            buf.addVertex(pose, (float) (hx + cos1 * (radius + width)), (float) hy, (float) (hz + sin1 * (radius + width))).setColor(199, 125, 255, 0);
+        }
+    }
+
+    private static void render3DCrown(BufferBuilder buf, Matrix4f pose, Vec3 p, float age) {
+        double cx = p.x;
+        double cy = p.y + 2.05 + Math.sin(age * 0.06) * 0.02;
+        double cz = p.z;
+
+        int peaks = 5;
+        float r = 0.28f;
+
+        for (int i = 0; i < peaks; i++) {
+            double a1 = (i * 2.0 * Math.PI) / peaks + (age * 0.02);
+            double a2 = ((i + 1) * 2.0 * Math.PI) / peaks + (age * 0.02);
+            double mid = (a1 + a2) * 0.5;
+
+            float x1 = (float) (cx + Math.cos(a1) * r);
+            float z1 = (float) (cz + Math.sin(a1) * r);
+            float x2 = (float) (cx + Math.cos(a2) * r);
+            float z2 = (float) (cz + Math.sin(a2) * r);
+            float xm = (float) (cx + Math.cos(mid) * (r + 0.04f));
+            float zm = (float) (cz + Math.sin(mid) * (r + 0.04f));
+
+            // Зубец короны
+            buf.addVertex(pose, x1, (float) cy, z1).setColor(255, 215, 0, 220);
+            buf.addVertex(pose, x2, (float) cy, z2).setColor(255, 215, 0, 220);
+            buf.addVertex(pose, xm, (float) cy + 0.16f, zm).setColor(255, 120, 200, 255);
+            buf.addVertex(pose, xm, (float) cy + 0.16f, zm).setColor(255, 120, 200, 255);
+        }
+    }
+
+    private static void render3DHorns(BufferBuilder buf, Matrix4f pose, Vec3 p, float bodyYaw) {
+        float rad = (float) Math.toRadians(-bodyYaw);
+        float cos = (float) Math.cos(rad);
+        float sin = (float) Math.sin(rad);
+
+        double hx = p.x;
+        double hy = p.y + 1.95;
+        double hz = p.z;
+
+        renderHornSide(buf, pose, hx, hy, hz, cos, sin, 1.0f);
+        renderHornSide(buf, pose, hx, hy, hz, cos, sin, -1.0f);
+    }
+
+    private static void renderHornSide(BufferBuilder buf, Matrix4f pose, double x, double y, double z, float cos, float sin, float side) {
+        float offsetSide = side * 0.16f;
+        float baseOffsetX = cos * offsetSide;
+        float baseOffsetZ = sin * offsetSide;
+
+        float x1 = (float) (x + baseOffsetX);
+        float y1 = (float) y;
+        float z1 = (float) (z + baseOffsetZ);
+
+        float x2 = (float) (x + baseOffsetX * 1.8 - sin * 0.18);
+        float y2 = (float) (y + 0.28);
+        float z2 = (float) (z + baseOffsetZ * 1.8 - cos * 0.18);
+
+        buf.addVertex(pose, x1, y1, z1).setColor(140, 60, 220, 230);
+        buf.addVertex(pose, x1, y1 + 0.05f, z1).setColor(140, 60, 220, 230);
+        buf.addVertex(pose, x2, y2 + 0.05f, z2).setColor(255, 120, 220, 255);
+        buf.addVertex(pose, x2, y2, z2).setColor(255, 120, 220, 255);
+    }
+
+    private static void renderOrbitSpheres(BufferBuilder buf, Matrix4f pose, Vec3 p, float age) {
+        for (int i = 0; i < 3; i++) {
+            double angle = (age * 0.05) + (i * (Math.PI * 2.0 / 3.0));
+            double ox = p.x + Math.cos(angle) * 0.85;
+            double oy = p.y + 1.1 + Math.sin(age * 0.08 + i) * 0.2;
+            double oz = p.z + Math.sin(angle) * 0.85;
+
+            float sz = 0.06f;
+            buf.addVertex(pose, (float) (ox - sz), (float) (oy - sz), (float) oz).setColor(220, 160, 255, 240);
+            buf.addVertex(pose, (float) (ox + sz), (float) (oy - sz), (float) oz).setColor(220, 160, 255, 240);
+            buf.addVertex(pose, (float) (ox + sz), (float) (oy + sz), (float) oz).setColor(255, 255, 255, 255);
+            buf.addVertex(pose, (float) (ox - sz), (float) (oy + sz), (float) oz).setColor(255, 255, 255, 255);
+        }
+    }
+
+    private static void render3DHeart(BufferBuilder buf, Matrix4f pose, Vec3 p, float age) {
+        double hx = p.x;
+        double hy = p.y + 2.15;
+        double hz = p.z;
+
+        float beat = 1.0f + (float) Math.pow(Math.sin(age * 0.15), 4) * 0.18f;
+        float sz = 0.08f * beat;
+
+        buf.addVertex(pose, (float) hx, (float) (hy - sz * 1.4), (float) hz).setColor(255, 60, 120, 240);
+        buf.addVertex(pose, (float) (hx + sz * 1.2), (float) hy, (float) hz).setColor(255, 120, 180, 240);
+        buf.addVertex(pose, (float) hx, (float) (hy + sz), (float) hz).setColor(255, 180, 220, 255);
+        buf.addVertex(pose, (float) (hx - sz * 1.2), (float) hy, (float) hz).setColor(255, 120, 180, 240);
+    }
+
+    private static void render3DGalaxy(BufferBuilder buf, Matrix4f pose, Vec3 p, float age) {
+        double gx = p.x;
+        double gy = p.y + 0.9;
+        double gz = p.z;
+
+        int arms = 2;
+        int points = 24;
+
+        for (int a = 0; a < arms; a++) {
+            double armOffset = a * Math.PI;
+            for (int i = 0; i < points; i++) {
+                double t = (i / (double) points) * 2.2;
+                double angle = t * 2.5 + (age * 0.04) + armOffset;
+                double r = 0.2 + t * 0.35;
+
+                float px = (float) (gx + Math.cos(angle) * r);
+                float pz = (float) (gz + Math.sin(angle) * r);
+                float py = (float) (gy + Math.sin(angle * 2.0) * 0.04);
+
+                float sz = 0.025f;
+                buf.addVertex(pose, px - sz, py, pz).setColor(180, 120, 255, 180);
+                buf.addVertex(pose, px + sz, py, pz).setColor(180, 120, 255, 180);
+                buf.addVertex(pose, px + sz, py + sz, pz).setColor(255, 140, 220, 220);
+                buf.addVertex(pose, px - sz, py + sz, pz).setColor(255, 140, 220, 220);
+            }
+        }
+    }
+}
+''')
+print("[NOVA 0.9.1] Smooth 3D Visuals and Anti-Pixel Glass UI patch successfully applied.")
